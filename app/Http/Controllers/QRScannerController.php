@@ -34,13 +34,39 @@ class QRScannerController extends Controller
         $request->validate([
             'id_pelanggan' => 'required|string',
         ]);
-        
-        $pelanggan = Pelanggan::where('id_pelanggan', $request->id_pelanggan)->first();
+
+        $rawInput = trim((string) $request->id_pelanggan);
+        $candidateId = $rawInput;
+
+        // Jika QR berisi URL (mis. /pembayaran/PLG001 atau ?id_pelanggan=PLG001), ekstrak segmen ID-nya
+        if (preg_match('/^https?:\/\//i', $rawInput)) {
+            $parsedUrl = parse_url($rawInput);
+            if (!empty($parsedUrl['query'])) {
+                parse_str($parsedUrl['query'], $queryParams);
+                if (!empty($queryParams['id_pelanggan'])) {
+                    $candidateId = trim((string) $queryParams['id_pelanggan']);
+                }
+            }
+            if ($candidateId === $rawInput && !empty($parsedUrl['path'])) {
+                $segments = array_values(array_filter(explode('/', $parsedUrl['path'])));
+                if (!empty($segments)) {
+                    $candidateId = trim((string) end($segments));
+                }
+            }
+        }
+
+        $pelanggan = Pelanggan::where('id_pelanggan', $candidateId)->first();
+
+        // Fallback pencocokan case-insensitive atau berdasarkan primary key numerik bila perlu
+        if (!$pelanggan && $candidateId !== '') {
+            $pelanggan = Pelanggan::whereRaw('LOWER(TRIM(id_pelanggan)) = ?', [mb_strtolower($candidateId)])->first();
+        }
         
         if (!$pelanggan) {
             // Log scan attempt yang gagal
             \Log::info('QR Scan Failed', [
-                'id_pelanggan' => $request->id_pelanggan,
+                'id_pelanggan' => $rawInput,
+                'candidate_id' => $candidateId,
                 'ip' => $request->ip(),
                 'user_agent' => $request->userAgent(),
                 'timestamp' => now(),

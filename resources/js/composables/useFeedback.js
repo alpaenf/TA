@@ -22,6 +22,10 @@ export function dismissToast(id) {
     }
 }
 
+export function clearToasts() {
+    feedbackState.toasts.splice(0, feedbackState.toasts.length);
+}
+
 export function notify(message, type = 'info', duration = 4500) {
     if (!message) return;
     const id = nextToastId++;
