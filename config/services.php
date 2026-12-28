@@ -35,4 +35,26 @@ return [
         ],
     ],
 
+    'ocr' => [
+        'gemini_api_key' => env('GOOGLE_VISION_API_KEY', env('OPENAI_API_KEY')),
+        'gemini_models' => [
+            env('GEMINI_OCR_MODEL', 'gemini-3.5-flash-lite'),
+            env('GEMINI_OCR_FALLBACK_MODEL', 'gemini-3.8-flash'),
+        ],
+        'groq_api_key' => env('GROQ_API_KEY'),
+        'groq_models' => [
+            env('GROQ_VISION_MODEL', 'qwen/qwen3.8-27b'),
+        ],
+        'ai_engine_url' => env('AI_ENGINE_URL', 'http://127.0.0.1:8001'),
+    ],
+
+    'anomaly' => [
+        'ai_engine_url' => env('AI_ENGINE_URL', 'http://127.0.0.1:8001'),
+        'groq_api_key' => env('GROQ_API_KEY'),
+        'groq_text_model' => env('GROQ_TEXT_MODEL', 'qwen/qwen3.8-27b'),
+        'gemini_api_key' => env('GOOGLE_VISION_API_KEY', env('OPENAI_API_KEY')),
+        'openai_base_url' => env('OPENAI_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta/openai/'),
+        'gemini_model' => env('GEMINI_MODEL', 'gemini-3.5-flash-lite'),
+    ],
+
 ];

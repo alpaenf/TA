@@ -194,112 +194,119 @@
                             </label>
                         </div>
 
-                        <!-- Upload Foto Meteran & OCR Engine -->
+                        <!-- Live Scan Kamera Meteran & OCR -->
                         <div>
                             <label class="block text-sm font-semibold text-gray-700 mb-2">
-                                Upload Foto Meteran Air & OCR Auto-Scan
+                                Scan Langsung Angka Meteran (Kamera + OCR)
                             </label>
 
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div class="flex flex-col sm:flex-row gap-3">
                                 <button
                                     type="button"
-                                    @click="triggerUploadFoto"
-                                    class="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg border-2 border-gray-200 bg-white text-gray-700 font-semibold hover:border-blue-300 hover:text-blue-700 transition"
+                                    @click="startLiveCamera"
+                                    :disabled="isOpeningCamera || isScanningOCR"
+                                    class="min-h-[44px] flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700 active:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
-                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-5l-4-4m0 0L8 11m4-4v12"/>
-                                    </svg>
-                                    Upload Foto
-                                </button>
-
-                                <button
-                                    type="button"
-                                    @click="triggerFotoLangsung"
-                                    class="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg border-2 border-blue-200 bg-blue-50 text-blue-700 font-semibold hover:bg-blue-100 transition"
-                                >
-                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h2l1.172-1.172A2 2 0 019.586 5h4.828a2 2 0 011.414.586L17 7h2a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 16a3 3 0 100-6 3 3 0 000 6z"/>
                                     </svg>
-                                    Foto Langsung
+                                    <span>{{ isOpeningCamera ? 'Membuka Kamera...' : (fotoMeteranPreview ? 'Foto Ulang dengan Kamera' : 'Buka Kamera & Scan Meteran') }}</span>
                                 </button>
                             </div>
 
-                            <input
-                                ref="inputFotoUpload"
-                                type="file"
-                                accept="image/*"
-                                @change="handleFotoMeteranChange"
-                                class="hidden"
-                            />
-
+                            <!-- Fallback input kamera bawaan HP (hanya dipakai jika live camera tidak didukung/ditolak) -->
                             <input
                                 ref="inputFotoKamera"
                                 type="file"
                                 accept="image/*"
                                 capture="environment"
-                                @change="handleFotoMeteranChange"
+                                @change="handleNativeCameraCapture"
                                 class="hidden"
                             />
 
-                            <p class="text-xs text-gray-500 mt-1">Upload foto dari galeri atau ambil foto langsung untuk menjalankan pembacaan angka otomatis menggunakan OCR.</p>
+                            <p class="text-xs text-gray-600 mt-1.5">Arahkan kamera langsung ke kotak angka meteran. Begitu dijepret, foto diperkecil otomatis agar ringan di HP dan angka langsung dibaca OCR.</p>
 
-                            <!-- Preview & OCR Button -->
-                            <div v-if="fotoMeteranPreview" class="mt-4 p-4 bg-gray-50 border-2 border-dashed border-gray-300 rounded-xl">
+                            <!-- Pesan error kamera inline -->
+                            <div v-if="cameraError" role="alert" class="mt-3 p-3 bg-amber-50 border border-amber-300 rounded-lg text-sm text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                <span>{{ cameraError }}</span>
+                                <button
+                                    type="button"
+                                    @click="openNativeCameraFallback"
+                                    class="min-h-[44px] sm:min-h-[36px] px-3 py-1.5 bg-amber-700 text-white text-xs font-semibold rounded-md hover:bg-amber-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800 cursor-pointer shrink-0"
+                                >
+                                    Pakai Kamera Bawaan HP
+                                </button>
+                            </div>
+
+                            <!-- Preview & Status OCR -->
+                            <div v-if="fotoMeteranPreview" class="mt-4 p-4 bg-gray-50 border border-gray-300 rounded-xl">
                                 <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                                     <div class="flex items-center gap-3">
-                                        <img :src="fotoMeteranPreview" alt="Preview foto meteran" class="w-24 h-24 object-cover rounded-lg border border-gray-300 shadow-sm" />
+                                        <img
+                                            :src="fotoMeteranPreview"
+                                            alt="Hasil jepretan angka meteran air"
+                                            width="112"
+                                            height="72"
+                                            class="w-28 h-[72px] object-cover rounded-lg border border-gray-300 bg-gray-100 shrink-0"
+                                        />
                                         <div>
-                                            <p class="text-xs font-bold text-gray-700">Foto Meteran Terunggah</p>
+                                            <p class="text-sm font-semibold text-gray-800">Foto Meteran Tersimpan</p>
+                                            <p v-if="fotoSizeKB" class="text-xs text-gray-600">Ukuran ringkas: {{ fotoSizeKB }} KB</p>
                                             <button
                                                 type="button"
                                                 @click="clearFotoMeteran"
-                                                class="text-xs font-semibold text-red-600 hover:text-red-700 mt-1 block"
+                                                class="min-h-[44px] sm:min-h-0 -ml-2 sm:ml-0 px-2 sm:px-0 text-xs font-semibold text-red-700 hover:text-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 mt-0.5 cursor-pointer"
                                             >
                                                 Hapus Foto
                                             </button>
                                         </div>
                                     </div>
 
-                                    <!-- OCR Trigger Button -->
+                                    <!-- OCR Retry / Scan Ulang Button -->
                                     <button
                                         type="button"
                                         @click="runOCRScan"
                                         :disabled="isScanningOCR"
-                                        class="w-full sm:w-auto px-5 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold text-sm rounded-lg shadow-md hover:from-blue-700 hover:to-indigo-700 transition flex items-center justify-center gap-2 disabled:opacity-50"
+                                        class="min-h-[44px] w-full sm:w-auto px-4 py-2.5 bg-blue-700 text-white font-semibold text-sm rounded-lg hover:bg-blue-800 active:bg-blue-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800 transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                                     >
-                                        <svg v-if="isScanningOCR" class="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24">
+                                        <svg v-if="isScanningOCR" class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
                                             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                                             <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                                         </svg>
-                                        <svg v-else class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                                        <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
                                         </svg>
-                                        {{ isScanningOCR ? 'Membaca Angka Meter...' : 'Scan Otomatis Angka Meter (OCR)' }}
+                                        <span>{{ isScanningOCR ? 'Membaca Angka...' : 'Scan Ulang OCR' }}</span>
                                     </button>
                                 </div>
 
                                 <!-- Progress Bar OCR -->
-                                <div v-if="isScanningOCR" class="mt-3">
-                                    <div class="flex justify-between text-xs font-semibold text-blue-700 mb-1">
-                                        <span>Proses Preprocessing & OCR Engine...</span>
+                                <div v-if="isScanningOCR" class="mt-3" aria-live="polite">
+                                    <div class="flex justify-between text-xs font-semibold text-blue-800 mb-1">
+                                        <span>{{ ocrStatusText || 'Memproses gambar & membaca angka...' }}</span>
                                         <span>{{ ocrProgress }}%</span>
                                     </div>
                                     <div class="w-full bg-blue-100 rounded-full h-2 overflow-hidden">
-                                        <div class="bg-blue-600 h-2 rounded-full transition-all duration-300" :style="{ width: ocrProgress + '%' }"></div>
+                                        <div class="bg-blue-700 h-2 rounded-full transition-all duration-300" :style="{ width: ocrProgress + '%' }"></div>
                                     </div>
                                 </div>
 
+                                <!-- OCR Error inline -->
+                                <div v-else-if="ocrError" role="alert" class="mt-3 p-3 bg-amber-50 border border-amber-300 rounded-lg text-xs text-amber-900 font-medium">
+                                    {{ ocrError }}
+                                </div>
+
                                 <!-- OCR Result Confidence Badge -->
-                                <div v-if="ocrConfidence !== null" class="mt-3 p-3 bg-blue-100/70 border border-blue-200 rounded-lg flex items-center justify-between text-xs text-blue-900 font-medium">
-                                    <span class="flex items-center gap-1.5 font-bold">
-                                        <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <div v-else-if="ocrConfidence !== null && ocrConfidence > 0" class="mt-3 p-3 bg-blue-50 border border-blue-200 rounded-lg flex flex-wrap items-center justify-between gap-2 text-xs text-blue-900 font-medium">
+                                    <span class="flex items-center gap-1.5 font-semibold">
+                                        <svg class="w-4 h-4 text-blue-700 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
                                         </svg>
-                                        Hasil OCR: <code class="px-1.5 py-0.5 bg-white rounded border border-blue-300 font-mono text-sm text-blue-800">{{ ocrTextExtracted || form.meteran_sesudah }}</code>
+                                        <span>Hasil OCR: <strong class="font-mono text-sm text-blue-900">{{ ocrTextExtracted }}</strong></span>
                                     </span>
-                                    <span class="px-2 py-0.5 bg-blue-600 text-white font-bold rounded-full text-[10px]">
-                                        Akurasi: {{ ocrConfidence }}%
+                                    <span class="px-2 py-0.5 bg-blue-700 text-white font-semibold rounded text-[11px]">
+                                        Kepercayaan: {{ ocrConfidence }}%
                                     </span>
                                 </div>
                             </div>
@@ -428,11 +435,85 @@
                 </div>
             </div>
         </div>
+
+        <!-- Live Camera Modal (dipisah dari modal sukses agar selalu tampil saat kamera dibuka) -->
+        <div
+            v-if="showCameraModal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Kamera scan meteran air"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 sm:p-4"
+        >
+            <div class="relative w-full max-w-lg bg-gray-900 rounded-2xl overflow-hidden shadow-2xl flex flex-col">
+                <div class="w-full px-4 py-3 bg-gray-800 flex items-center justify-between text-white">
+                    <span class="font-semibold text-sm">Arahkan ke Angka Meteran</span>
+                    <button
+                        type="button"
+                        @click="closeLiveCamera"
+                        aria-label="Tutup kamera"
+                        class="min-w-[44px] min-h-[44px] flex items-center justify-center text-gray-200 hover:text-white hover:bg-gray-700 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white cursor-pointer"
+                    >
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
+                    </button>
+                </div>
+
+                <div class="relative w-full bg-black aspect-video flex items-center justify-center overflow-hidden">
+                    <video
+                        ref="videoWebcam"
+                        autoplay
+                        playsinline
+                        muted
+                        class="w-full h-full object-cover"
+                    ></video>
+
+                    <div v-if="isOpeningCamera" class="absolute inset-0 flex flex-col items-center justify-center bg-black/70 text-white text-sm gap-2">
+                        <svg class="w-6 h-6 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                        <span>Menyalakan kamera...</span>
+                    </div>
+
+                    <!-- Kotak panduan ROI angka odometer (crop dikirim sesuai kotak ini) -->
+                    <div
+                        v-else
+                        class="absolute inset-0 pointer-events-none flex items-center justify-center p-4"
+                    >
+                        <div class="w-[82%] h-[42%] border-2 border-white rounded-lg shadow-[0_0_0_9999px_rgba(0,0,0,0.45)] flex items-end justify-center pb-1.5">
+                            <span class="bg-black/75 text-white text-[11px] font-medium px-2.5 py-0.5 rounded">
+                                Paskan deretan angka di dalam kotak
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="w-full px-4 py-4 bg-gray-800 flex items-center justify-center gap-3">
+                    <button
+                        type="button"
+                        @click="closeLiveCamera"
+                        class="min-h-[44px] px-4 py-2.5 bg-gray-700 text-gray-100 rounded-lg text-sm font-semibold hover:bg-gray-600 active:bg-gray-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white cursor-pointer"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        @click="captureFromLiveCamera"
+                        :disabled="isOpeningCamera || !isCameraReady"
+                        class="min-h-[44px] px-6 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-500 active:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                        <span class="w-3 h-3 bg-white rounded-full inline-block" aria-hidden="true"></span>
+                        <span>Jepret & Scan</span>
+                    </button>
+                </div>
+            </div>
+        </div>
     </AppLayout>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
 import axios from 'axios';
 import { createWorker } from 'tesseract.js';
@@ -458,7 +539,8 @@ const savedTagihan = ref(null);
 const meteranSebelumValue = ref(props.tagihan_terbaru ? props.tagihan_terbaru.meteran_sesudah : 0);
 const fotoMeteranFile = ref(null);
 const fotoMeteranPreview = ref(null);
-const inputFotoUpload = ref(null);
+const fotoSizeKB = ref(0);
+const fotoIsCropped = ref(false);
 const inputFotoKamera = ref(null);
 
 // OCR Engine State
@@ -466,14 +548,16 @@ const isScanningOCR = ref(false);
 const ocrProgress = ref(0);
 const ocrConfidence = ref(null);
 const ocrTextExtracted = ref('');
+const ocrStatusText = ref('');
+const ocrError = ref('');
 
 // AI Anomaly Detection State
 const anomalyAnalysis = ref(null);
 const isAnalyzingAnomaly = ref(false);
 
-const MAX_SAFE_UPLOAD_BYTES = 350 * 1024;
-const MAX_DIMENSION = 1280;
-const MIN_DIMENSION = 640;
+const MAX_SAFE_UPLOAD_BYTES = 180 * 1024;
+const MAX_DIMENSION = 960;
+const MIN_DIMENSION = 560;
 
 const meteranSebelum = computed(() => {
     return meteranSebelumValue.value;
@@ -522,24 +606,23 @@ function getCurrentMonth() {
  * Crop dan persiapkan citra ROI area digit odometer meteran air
  * Menggunakan Otsu binarization untuk memisahkan digit gelap dari latar putih
  */
-async function cropMeterOdometer(imageSrc) {
+async function cropMeterOdometer(imageSrc, skipCrop = false) {
     return new Promise((resolve, reject) => {
         const img = new Image();
         img.crossOrigin = 'Anonymous';
         img.onload = () => {
             try {
-                // Step 1: Crop area odometer saja (berdasarkan proporsi umum meteran air LXSG)
-                // Area kotak digit ada di bagian atas tengah meteran
-                const cropW = Math.floor(img.width * 0.72);
-                const cropH = Math.floor(img.height * 0.38);
-                const cropX = Math.floor(img.width * 0.14);
-                const cropY = Math.floor(img.height * 0.13);
+                // Jika gambar sudah di-crop dari kotak panduan live camera, pakai seluruh frame
+                const cropW = skipCrop ? img.width : Math.max(50, Math.floor(img.width * 0.72));
+                const cropH = skipCrop ? img.height : Math.max(30, Math.floor(img.height * 0.38));
+                const cropX = skipCrop ? 0 : Math.floor(img.width * 0.14);
+                const cropY = skipCrop ? 0 : Math.floor(img.height * 0.13);
 
-                // Step 2: Upscale 4x ke 1800px lebar untuk resolusi tinggi
+                // Step 2: Upscale ke 1800px lebar untuk resolusi tinggi
                 const TARGET_W = 1800;
                 const scale = TARGET_W / cropW;
-                const outW = Math.round(cropW * scale);
-                const outH = Math.round(cropH * scale);
+                const outW = Math.max(100, Math.round(cropW * scale));
+                const outH = Math.max(50, Math.round(cropH * scale));
 
                 const canvas = document.createElement('canvas');
                 canvas.width = outW;
@@ -620,7 +703,7 @@ async function cropMeterOdometer(imageSrc) {
 function collectOdometerCandidates(text, confBase = 70) {
     const candidates = [];
     if (!text) return candidates;
-    const matches = text.match(/\d{4,6}/g);
+    const matches = text.match(/\d{1,6}/g);
     if (matches) {
         matches.forEach(m => {
             const val = parseInt(m, 10);
@@ -632,88 +715,183 @@ function collectOdometerCandidates(text, confBase = 70) {
     return candidates;
 }
 
+async function getBase64Image() {
+    if (fotoMeteranFile.value) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = reject;
+            reader.readAsDataURL(fotoMeteranFile.value);
+        });
+    }
+    if (fotoMeteranPreview.value) {
+        try {
+            const res = await fetch(fotoMeteranPreview.value);
+            const blob = await res.blob();
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = reject;
+                reader.readAsDataURL(blob);
+            });
+        } catch (e) {
+            console.error('Failed to convert preview to base64', e);
+        }
+    }
+    return null;
+}
+
 /**
- * OCR Utama: Kirim foto ke backend Laravel → Gemini Vision API (akurasi ~95%)
- * Fallback otomatis ke Tesseract.js di browser jika backend tidak tersedia
+ * Fallback OCR client-side dengan Tesseract.js (dipakai hanya jika server gagal).
+ */
+async function runTesseractFallback(imageSrc) {
+    let worker = null;
+    try {
+        ocrStatusText.value = 'Server sibuk, mencoba OCR lokal di browser...';
+        ocrProgress.value = 65;
+        const processedDataUrl = await cropMeterOdometer(imageSrc, fotoIsCropped.value);
+        worker = await createWorker('eng');
+        await worker.setParameters({
+            tessedit_char_whitelist: '0123456789',
+        });
+        const { data } = await worker.recognize(processedDataUrl);
+        ocrProgress.value = 92;
+
+        const candidates = collectOdometerCandidates(data?.text || '', Math.round(data?.confidence || 60));
+        if (candidates.length === 0) {
+            return null;
+        }
+        candidates.sort((a, b) => b.len - a.len || b.conf - a.conf);
+        const best = candidates[0];
+        return {
+            value: best.val,
+            confidence: Math.min(95, Math.max(40, Math.round(data?.confidence || 60))),
+            engine: 'tesseract-browser',
+        };
+    } catch (e) {
+        console.warn('[OCR] Tesseract fallback failed:', e);
+        return null;
+    } finally {
+        if (worker) {
+            try {
+                await worker.terminate();
+            } catch (e) {}
+        }
+    }
+}
+
+/**
+ * OCR Utama: Kirim foto terkompresi ke backend Laravel (Gemini -> Groq -> Python AI)
+ * lalu fallback ke Tesseract.js di browser jika backend tidak tersedia.
  */
 async function runOCRScan() {
-    if (!fotoMeteranPreview.value) {
-        alert('Silakan unggah atau ambil foto meteran air terlebih dahulu.');
+    if (!fotoMeteranPreview.value && !fotoMeteranFile.value) {
+        ocrError.value = 'Silakan ambil foto meteran terlebih dahulu menggunakan kamera.';
         return;
     }
 
     isScanningOCR.value = true;
-    ocrProgress.value = 10;
+    ocrProgress.value = 15;
     ocrConfidence.value = null;
     ocrTextExtracted.value = '';
+    ocrError.value = '';
+    ocrStatusText.value = 'Menyiapkan foto ringkas...';
 
-    // ── STRATEGI 1: Gemini Vision API via backend Laravel ──────────────────
+    let base64Data = null;
     try {
-        ocrProgress.value = 30;
-        const response = await fetch('/api/ocr/read-meter', {
+        base64Data = await getBase64Image();
+
+        if (!base64Data) {
+            throw new Error('Gagal mengonversi gambar ke format Base64');
+        }
+
+        ocrProgress.value = 40;
+        ocrStatusText.value = 'Membaca angka meteran dengan AI Vision...';
+
+        let csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
+
+        let response = await fetch('/api/ocr/read-meter', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '',
+                'X-CSRF-TOKEN': csrfToken,
                 'Accept': 'application/json',
             },
-            body: JSON.stringify({ image: fotoMeteranPreview.value }),
+            credentials: 'same-origin',
+            body: JSON.stringify({ image: base64Data }),
         });
 
-        ocrProgress.value = 80;
-        const json = await response.json();
+        // Handle CSRF 419 Auto Refresh & Retry once
+        if (response.status === 419) {
+            console.warn('[OCR] CSRF Token expired, refreshing token...');
+            try {
+                const csrfRes = await fetch('/api/csrf-token', { credentials: 'same-origin' });
+                if (csrfRes.ok) {
+                    const csrfJson = await csrfRes.json();
+                    if (csrfJson?.token) {
+                        csrfToken = csrfJson.token;
+                    }
+                }
+            } catch (e) {}
 
-        if (json.success && json.value !== undefined) {
+            response = await fetch('/api/ocr/read-meter', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken,
+                    'Accept': 'application/json',
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify({ image: base64Data }),
+            });
+        }
+
+        ocrProgress.value = 85;
+        let json = null;
+        try {
+            json = await response.json();
+        } catch (e) {
+            json = null;
+        }
+
+        if (response.ok && json?.success && json.value !== undefined && json.value !== null) {
             ocrProgress.value = 100;
             ocrConfidence.value = json.confidence || 95;
-            ocrTextExtracted.value = `${json.value} (via Gemini Vision)`;
+            ocrTextExtracted.value = `${json.value} (${json.engine || 'AI'})`;
             form.value.meteran_sesudah = json.value;
-            isScanningOCR.value = false;
             return;
-        } else {
-            console.warn('[OCR] Gemini Vision tidak mengenali angka:', json.message || json.raw);
         }
-    } catch (fetchErr) {
-        console.warn('[OCR] Backend Gemini tidak tersedia, fallback ke Tesseract.js', fetchErr.message);
-    }
 
-    // ── STRATEGI 2: Tesseract.js di browser (fallback) ─────────────────────
-    try {
-        ocrProgress.value = 50;
-        const binaryImage = await cropMeterOdometer(fotoMeteranPreview.value);
-
-        const worker = await createWorker('eng');
-        await worker.setParameters({
-            tessedit_char_whitelist: '0123456789',
-            tessedit_pageseg_mode: '7',
-        });
-
-        ocrProgress.value = 80;
-        const ret = await worker.recognize(binaryImage);
-        await worker.terminate();
-
-        ocrProgress.value = 100;
-        const conf = Math.round(ret.data.confidence || 60);
-        ocrConfidence.value = conf;
-
-        const candidates = collectOdometerCandidates(ret.data.text, conf);
-        if (candidates.length > 0) {
-            // Pilih kandidat terpanjang (paling banyak digit)
-            candidates.sort((a, b) => b.len - a.len || b.conf - a.conf);
-            const best = candidates[0];
-            ocrTextExtracted.value = `${best.val} (Digit: ${best.raw})`;
-            form.value.meteran_sesudah = best.val;
-        } else {
-            ocrTextExtracted.value = 'Tidak Terbaca';
-            ocrConfidence.value = 0;
-            alert('Angka meteran tidak dapat terbaca. Silakan periksa foto atau isi angka secara manual.');
+        // Backend gagal: fallback otomatis ke Tesseract.js di browser
+        const localResult = await runTesseractFallback(base64Data);
+        if (localResult && localResult.value !== null) {
+            ocrProgress.value = 100;
+            ocrConfidence.value = localResult.confidence;
+            ocrTextExtracted.value = `${localResult.value} (${localResult.engine})`;
+            form.value.meteran_sesudah = localResult.value;
+            return;
         }
+
+        ocrTextExtracted.value = '';
+        ocrConfidence.value = 0;
+        ocrError.value = json?.message || 'Angka belum terbaca otomatis. Foto ulang lebih dekat atau ketik angka secara manual.';
     } catch (err) {
-        console.error('OCR Tesseract Error:', err);
-        ocrTextExtracted.value = 'Error';
-        alert('Gagal membaca foto meteran. Silakan isi angka secara manual.');
+        console.error('[OCR Error]:', err);
+        if (base64Data) {
+            const localResult = await runTesseractFallback(base64Data);
+            if (localResult && localResult.value !== null) {
+                ocrProgress.value = 100;
+                ocrConfidence.value = localResult.confidence;
+                ocrTextExtracted.value = `${localResult.value} (${localResult.engine})`;
+                form.value.meteran_sesudah = localResult.value;
+                return;
+            }
+        }
+        ocrTextExtracted.value = '';
+        ocrError.value = 'Gagal membaca foto meteran. Periksa koneksi atau ketik angka secara manual.';
     } finally {
         isScanningOCR.value = false;
+        ocrStatusText.value = '';
     }
 }
 
@@ -797,22 +975,22 @@ async function submitForm() {
     }
 }
 
-async function handleFotoMeteranChange(event) {
-    const rawFile = event.target.files?.[0] || null;
-
-    // Boleh pilih file yang sama di input berikutnya
-    event.target.value = '';
-
+async function setCapturedFile(rawFile, autoScan = true, alreadyCropped = false) {
     if (!rawFile) return;
 
     const file = await compressImageIfNeeded(rawFile);
 
     if (file.size > 5 * 1024 * 1024) {
-        alert('Ukuran foto masih terlalu besar. Coba ambil ulang dengan jarak lebih jauh.');
+        cameraError.value = 'Ukuran foto masih terlalu besar. Dekatkan kamera ke kotak angka lalu jepret ulang.';
         return;
     }
 
     fotoMeteranFile.value = file;
+    fotoSizeKB.value = Math.max(1, Math.round(file.size / 1024));
+    fotoIsCropped.value = alreadyCropped;
+    ocrError.value = '';
+    ocrConfidence.value = null;
+    ocrTextExtracted.value = '';
 
     if (fotoMeteranPreview.value) {
         URL.revokeObjectURL(fotoMeteranPreview.value);
@@ -820,6 +998,18 @@ async function handleFotoMeteranChange(event) {
     }
 
     fotoMeteranPreview.value = URL.createObjectURL(file);
+
+    if (autoScan) {
+        await runOCRScan();
+    }
+}
+
+async function handleNativeCameraCapture(event) {
+    const rawFile = event.target.files?.[0] || null;
+    event.target.value = '';
+    if (!rawFile) return;
+    cameraError.value = '';
+    await setCapturedFile(rawFile, true, false);
 }
 
 async function compressImageIfNeeded(file) {
@@ -903,18 +1093,164 @@ function clearFotoMeteran() {
     }
     fotoMeteranFile.value = null;
     fotoMeteranPreview.value = null;
+    fotoSizeKB.value = 0;
+    fotoIsCropped.value = false;
+    ocrConfidence.value = null;
+    ocrTextExtracted.value = '';
+    ocrError.value = '';
 }
 
-function triggerUploadFoto() {
-    if (inputFotoUpload.value) {
-        inputFotoUpload.value.click();
-    }
-}
+const showCameraModal = ref(false);
+const isOpeningCamera = ref(false);
+const isCameraReady = ref(false);
+const cameraError = ref('');
+const videoWebcam = ref(null);
+let mediaStream = null;
 
-function triggerFotoLangsung() {
+function openNativeCameraFallback() {
     if (inputFotoKamera.value) {
         inputFotoKamera.value.click();
     }
+}
+
+function handleCameraKeydown(event) {
+    if (event.key === 'Escape' && showCameraModal.value) {
+        closeLiveCamera();
+    }
+}
+
+async function startLiveCamera() {
+    cameraError.value = '';
+
+    if (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+        cameraError.value = 'Live kamera membutuhkan koneksi HTTPS di HP. Gunakan kamera bawaan HP di samping.';
+        return;
+    }
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        cameraError.value = 'Browser ini tidak mendukung akses live kamera. Gunakan kamera bawaan HP di samping.';
+        return;
+    }
+
+    closeLiveCamera();
+    showCameraModal.value = true;
+    isOpeningCamera.value = true;
+    isCameraReady.value = false;
+
+    try {
+        try {
+            mediaStream = await navigator.mediaDevices.getUserMedia({
+                video: {
+                    facingMode: { ideal: 'environment' },
+                    width: { ideal: 1280 },
+                    height: { ideal: 720 },
+                },
+                audio: false,
+            });
+        } catch (e1) {
+            console.warn('[Webcam] Environment camera failed, trying default camera...', e1);
+            mediaStream = await navigator.mediaDevices.getUserMedia({
+                video: true,
+                audio: false,
+            });
+        }
+
+        await nextTick();
+        const video = videoWebcam.value;
+        if (!video || !mediaStream) {
+            throw new Error('Elemen video kamera belum siap.');
+        }
+
+        video.srcObject = mediaStream;
+        await new Promise((resolve) => {
+            if (video.readyState >= 2) {
+                resolve();
+                return;
+            }
+            const onReady = () => {
+                video.removeEventListener('loadedmetadata', onReady);
+                resolve();
+            };
+            video.addEventListener('loadedmetadata', onReady);
+            setTimeout(resolve, 1500);
+        });
+
+        await video.play().catch((pe) => console.warn('Video play warning:', pe));
+        isCameraReady.value = true;
+    } catch (err) {
+        console.error('[Webcam Error]:', err);
+        closeLiveCamera();
+        cameraError.value = 'Tidak bisa membuka live kamera. Pastikan izin kamera diizinkan, atau pakai kamera bawaan HP.';
+    } finally {
+        isOpeningCamera.value = false;
+    }
+}
+
+function captureFromLiveCamera() {
+    const video = videoWebcam.value;
+    if (!video || !isCameraReady.value || !video.videoWidth || !video.videoHeight) {
+        cameraError.value = 'Kamera belum siap. Tunggu sebentar lalu coba jepret ulang.';
+        return;
+    }
+
+    const srcW = video.videoWidth;
+    const srcH = video.videoHeight;
+
+    // Hitung area video yang benar-benar tampil akibat object-cover di container
+    const rect = video.getBoundingClientRect();
+    const viewRatio = rect.width && rect.height ? rect.width / rect.height : 16 / 9;
+    const srcRatio = srcW / srcH;
+
+    let visibleW = srcW;
+    let visibleH = srcH;
+    let offsetX = 0;
+    let offsetY = 0;
+
+    if (srcRatio > viewRatio) {
+        visibleW = srcH * viewRatio;
+        offsetX = (srcW - visibleW) / 2;
+    } else {
+        visibleH = srcW / viewRatio;
+        offsetY = (srcH - visibleH) / 2;
+    }
+
+    // Crop tepat sesuai kotak panduan (82% lebar x 42% tinggi di tengah area tampil)
+    const cropW = Math.max(80, Math.round(visibleW * 0.82));
+    const cropH = Math.max(40, Math.round(visibleH * 0.42));
+    const cropX = Math.max(0, Math.round(offsetX + (visibleW - cropW) / 2));
+    const cropY = Math.max(0, Math.round(offsetY + (visibleH - cropH) / 2));
+
+    const outW = Math.min(MAX_DIMENSION, cropW);
+    const outH = Math.max(120, Math.round(cropH * (outW / cropW)));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = outW;
+    canvas.height = outH;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, cropX, cropY, cropW, cropH, 0, 0, outW, outH);
+
+    canvas.toBlob(async (blob) => {
+        if (!blob) {
+            cameraError.value = 'Gagal mengambil gambar dari kamera. Silakan coba lagi.';
+            return;
+        }
+        const file = new File([blob], `foto_meteran_${Date.now()}.jpg`, { type: 'image/jpeg' });
+        closeLiveCamera();
+        await setCapturedFile(file, true, true);
+    }, 'image/jpeg', 0.8);
+}
+
+function closeLiveCamera() {
+    if (mediaStream) {
+        mediaStream.getTracks().forEach((track) => track.stop());
+        mediaStream = null;
+    }
+    if (videoWebcam.value) {
+        videoWebcam.value.srcObject = null;
+    }
+    isCameraReady.value = false;
+    isOpeningCamera.value = false;
+    showCameraModal.value = false;
 }
 
 function scanAnother() {
@@ -970,6 +1306,15 @@ function formatRupiah(angka) {
 onMounted(() => {
     if ((props.pelanggan?.kategori || '').toLowerCase() === 'sosial') {
         form.value.ada_abunemen = false;
+    }
+    window.addEventListener('keydown', handleCameraKeydown);
+});
+
+onBeforeUnmount(() => {
+    window.removeEventListener('keydown', handleCameraKeydown);
+    closeLiveCamera();
+    if (fotoMeteranPreview.value) {
+        URL.revokeObjectURL(fotoMeteranPreview.value);
     }
 });
 </script>

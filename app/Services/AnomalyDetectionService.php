@@ -5,11 +5,16 @@ namespace App\Services;
 use App\Models\TagihanBulanan;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\DB;
 
 class AnomalyDetectionService
 {
     /**
      * Menganalisis hasil pembacaan meteran air dan mendeteksi anomali berdasarkan histori.
+     *
+     * Strategi deteksi (bertingkat):
+     *   1. Python AI Engine — IsolationForest nyata via sklearn (port 8001)
+     *   2. PHP Z-score Proxy — fallback jika Python Engine tidak aktif
      *
      * @param int|string $pelangganId
      * @param float $meteranSebelum
@@ -19,10 +24,10 @@ class AnomalyDetectionService
     public function analyzeReading($pelangganId, float $meteranSebelum, float $meteranSesudah): array
     {
         $pemakaian = max(0, $meteranSesudah - $meteranSebelum);
-        
+
         // 1. Ambil data histori pemakaian 12 bulan terakhir
         $history = TagihanBulanan::where('pelanggan_id', $pelangganId)
-            ->where('meteran_sesudah', '>=', DB_raw_or_val('meteran_sebelum'))
+            ->where('meteran_sesudah', '>=', DB::raw('meteran_sebelum'))
             ->orderBy('bulan', 'desc')
             ->take(12)
             ->get();
@@ -32,6 +37,51 @@ class AnomalyDetectionService
         })->filter(function ($val) {
             return $val >= 0;
         })->values()->toArray();
+
+        // ── STRATEGI 1: Python AI Engine — Isolation Forest ─────────────────
+        $aiEngineUrl = rtrim((string) config('services.anomaly.ai_engine_url', 'http://127.0.0.1:8001'), '/');
+
+        try {
+            $aiResp = Http::timeout(8)->post("{$aiEngineUrl}/predict/anomaly", [
+                'pelanggan_id'      => (string) $pelangganId,
+                'meteran_sebelum'   => $meteranSebelum,
+                'meteran_sesudah'   => $meteranSesudah,
+                'history_pemakaian' => $historyUsages,
+            ]);
+
+            if ($aiResp->successful() && $aiResp->json('success')) {
+                $data = $aiResp->json('data');
+
+                Log::info('[Anomaly] Python Isolation Forest berhasil', [
+                    'pelanggan_id'  => $pelangganId,
+                    'status'        => $data['status'],
+                    'anomaly_score' => $data['anomaly_score'],
+                    'method'        => $data['method'] ?? 'isolation_forest',
+                    'n_history'     => $data['n_history'] ?? count($historyUsages),
+                ]);
+
+                return [
+                    'status'             => $data['status'],
+                    'anomaly_score'      => $data['anomaly_score'],
+                    'pemakaian_kubik'    => $data['pemakaian_kubik'],
+                    'rerata_historis'    => $data['rerata_historis'],
+                    'persentase_lonjakan' => $data['persentase_lonjakan'],
+                    'catatan'            => $data['catatan'],
+                    'engine'             => $data['method'] ?? 'isolation_forest',
+                ];
+            }
+
+            Log::warning('[Anomaly] Python AI Engine response tidak valid, fallback ke PHP', [
+                'response' => $aiResp->json(),
+            ]);
+        } catch (\Exception $e) {
+            Log::info('[Anomaly] Python AI Engine tidak tersedia, fallback ke PHP Z-score', [
+                'reason' => $e->getMessage(),
+            ]);
+        }
+
+
+        // ── STRATEGI 2: PHP Z-score Proxy (fallback) ────────────────────────
 
         // 2. Evaluasi Kondisi Khusus / Error Dasar
         if ($meteranSesudah < $meteranSebelum) {
@@ -106,17 +156,14 @@ class AnomalyDetectionService
      */
     protected function generateAIExplanation(string $status, float $pemakaian, float $mean, float $stdDev, float $persentaseLonjakan, float $anomalyScore): string
     {
-        $apiKey = env('OPENAI_API_KEY');
-        $baseUrl = env('OPENAI_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta/openai/');
-
-        if ($apiKey) {
+        $groqKey = config('services.anomaly.groq_api_key');
+        if ($groqKey) {
             try {
-                $endpoint = rtrim($baseUrl, '/') . '/chat/completions';
                 $response = Http::withHeaders([
-                    'Authorization' => 'Bearer ' . $apiKey,
+                    'Authorization' => 'Bearer ' . $groqKey,
                     'Content-Type' => 'application/json',
-                ])->timeout(4)->post($endpoint, [
-                    'model' => 'gemini-1.5-flash',
+                ])->timeout(4)->post('https://api.groq.com/openai/v1/chat/completions', [
+                    'model' => config('services.anomaly.groq_text_model', 'qwen/qwen3.8-27b'),
                     'messages' => [
                         [
                             'role' => 'system',
@@ -127,7 +174,39 @@ class AnomalyDetectionService
                             'content' => "Status: {$status}. Pemakaian bulan ini: {$pemakaian} m³. Rata-rata historis: " . round($mean, 1) . " m³. Persentase perubahan: {$persentaseLonjakan}%. Anomaly Score: {$anomalyScore}. Berikan ringkasan penjelasan singkat dan ramah untuk petugas lapangan.",
                         ],
                     ],
-                    'max_tokens' => 100,
+                    'max_tokens' => 200,
+                ]);
+
+                if ($response->successful() && isset($response->json()['choices'][0]['message']['content'])) {
+                    return trim($response->json()['choices'][0]['message']['content']);
+                }
+            } catch (\Throwable $e) {
+                Log::warning('Groq AI Explanation API failed', ['error' => $e->getMessage()]);
+            }
+        }
+
+        $apiKey = config('services.anomaly.gemini_api_key');
+        $baseUrl = config('services.anomaly.openai_base_url', 'https://generativelanguage.googleapis.com/v1beta/openai/');
+
+        if ($apiKey) {
+            try {
+                $endpoint = rtrim($baseUrl, '/') . '/chat/completions';
+                $response = Http::withHeaders([
+                    'Authorization' => 'Bearer ' . $apiKey,
+                    'Content-Type' => 'application/json',
+                ])->timeout(4)->post($endpoint, [
+                    'model' => config('services.anomaly.gemini_model', 'gemini-3.5-flash-lite'),
+                    'messages' => [
+                        [
+                            'role' => 'system',
+                            'content' => 'Anda adalah asisten AI sistem PAMSIMAS yang bertugas memberikan penjelasan ringkas (max 2 kalimat) tentang validasi pencatatan meter air pelanggan.',
+                        ],
+                        [
+                            'role' => 'user',
+                            'content' => "Status: {$status}. Pemakaian bulan ini: {$pemakaian} m³. Rata-rata historis: " . round($mean, 1) . " m³. Persentase perubahan: {$persentaseLonjakan}%. Anomaly Score: {$anomalyScore}. Berikan ringkasan penjelasan singkat dan ramah untuk petugas lapangan.",
+                        ],
+                    ],
+                    'max_tokens' => 200,
                 ]);
 
                 if ($response->successful() && isset($response->json()['choices'][0]['message']['content'])) {

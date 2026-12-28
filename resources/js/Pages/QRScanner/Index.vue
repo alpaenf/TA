@@ -135,6 +135,7 @@
                                 class="w-full h-full object-cover"
                                 autoplay
                                 playsinline
+                                muted
                             ></video>
                             
                             <!-- Scanning Overlay - Fixed positioning -->
