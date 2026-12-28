@@ -207,7 +207,7 @@
                 @if($pembayaran['no_whatsapp'])
                 <div class="info-row">
                     <div class="info-label">No. WhatsApp</div>
-                    <div class="info-value">: {{ $pembayaran['no_whatsapp'] }}</div>
+                    <div class="info-value">: {{ \App\Helpers\PrivacyHelper::maskPhone($pembayaran['no_whatsapp']) }}</div>
                 </div>
                 @endif
             </div>
@@ -496,7 +496,7 @@ function buildEscPosData(cols = 42) {
     line('Nama         : {{ $pembayaran['pelanggan_nama'] }}');
     line('Alamat       : RT {{ $pembayaran['rt'] }}/RW {{ $pembayaran['rw'] }}');
     @if($pembayaran['no_whatsapp'])
-    line('WhatsApp     : {{ $pembayaran['no_whatsapp'] }}');
+    line('WhatsApp     : {{ \App\Helpers\PrivacyHelper::maskPhone($pembayaran['no_whatsapp']) }}');
     @endif
     line();
     line('No. Transaksi: #{{ str_pad($pembayaran['id'], 6, '0', STR_PAD_LEFT) }}');

@@ -472,6 +472,7 @@ import { onMounted, ref, computed, watch } from 'vue';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { notify, useEscapeKey } from '@/composables/useFeedback';
+import { maskPhone } from '@/utils/privacy';
 
 const props = defineProps({
     kantor: {
@@ -894,7 +895,7 @@ const exportData = () => {
         p.rw || '',
         p.wilayah || '',
         p.status_aktif ? 'Aktif' : 'Non-Aktif',
-        p.no_whatsapp || '',
+        p.no_whatsapp ? maskPhone(p.no_whatsapp) : '',
         p.latitude || '',
         p.longitude || ''
     ]);

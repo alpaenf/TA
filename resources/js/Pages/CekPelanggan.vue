@@ -143,14 +143,33 @@
                 <!-- Data Pelanggan -->
                 <div class="bg-white rounded-lg shadow-md p-4 sm:p-6 mb-6">
                     <div class="space-y-3">
-                        <!-- Search -->
-                        <div class="w-full">
+                        <!-- Search & Privasi Toggle -->
+                        <div class="flex flex-col sm:flex-row gap-3">
                             <input
                                 type="text"
                                 v-model="searchQuery"
                                 placeholder="Cari berdasarkan ID, nama, RT, atau RW..."
-                                class="w-full px-4 py-2.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-800 focus:border-transparent"
+                                class="flex-1 px-4 py-2.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-800 focus:border-transparent"
                             />
+                            <button
+                                v-if="canRevealSensitive"
+                                type="button"
+                                @click="showSensitiveData = !showSensitiveData"
+                                :aria-pressed="showSensitiveData ? 'true' : 'false'"
+                                class="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-lg border transition shrink-0"
+                                :class="showSensitiveData
+                                    ? 'bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100'
+                                    : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'"
+                            >
+                                <svg v-if="showSensitiveData" class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                                </svg>
+                                <svg v-else class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                                </svg>
+                                <span>{{ showSensitiveData ? 'Sembunyikan NIK & WA' : 'Tampilkan NIK & WA' }}</span>
+                            </button>
                         </div>
                         
                         <!-- Filters -->
@@ -267,16 +286,16 @@
                                         <div class="text-sm font-medium text-gray-900">{{ item.nama_pelanggan }}</div>
                                     </td>
                                     <td class="px-6 py-4 whitespace-nowrap">
-                                        <div class="text-sm text-gray-900">{{ item.nik || '-' }}</div>
+                                        <div class="text-sm font-mono tabular-nums text-gray-900">{{ formatDisplayNik(item) }}</div>
                                     </td>
                                     <td class="px-6 py-4 whitespace-nowrap">
-                                        <a v-if="item.no_whatsapp" :href="`https://wa.me/${item.no_whatsapp.replace(/^0/, '62')}`" target="_blank" class="inline-flex items-center text-blue-600 hover:text-blue-800 text-sm">
-                                            <svg class="w-4 h-4 mr-1" fill="currentColor" viewBox="0 0 24 24">
+                                        <a v-if="item.no_whatsapp" :href="`https://wa.me/${item.no_whatsapp.replace(/^0/, '62')}`" target="_blank" class="inline-flex items-center text-blue-700 hover:text-blue-900 text-sm font-mono tabular-nums">
+                                            <svg class="w-4 h-4 mr-1 shrink-0" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                                 <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
                                             </svg>
-                                            {{ item.no_whatsapp }}
+                                            {{ formatDisplayPhone(item) }}
                                         </a>
-                                        <span v-else class="text-sm text-gray-400">-</span>
+                                        <span v-else class="text-sm text-gray-500">-</span>
                                     </td>
                                     <td class="px-6 py-4 whitespace-nowrap">
                                         <div class="text-sm text-gray-900">
@@ -1137,7 +1156,7 @@
                     <div class="mt-4 flex justify-between items-center">
                         <div class="text-sm text-gray-600">
                             <p><span class="font-semibold">ID Pelanggan:</span> {{ selectedPhoto?.id_pelanggan }}</p>
-                            <p><span class="font-semibold">NIK:</span> {{ selectedPhoto?.nik || '-' }}</p>
+                            <p><span class="font-semibold">NIK:</span> {{ selectedPhoto ? formatDisplayNik(selectedPhoto) : '-' }}</p>
                             <p><span class="font-semibold">Wilayah:</span> {{ selectedPhoto?.wilayah }}</p>
                         </div>
                         <a 
@@ -1274,11 +1293,12 @@
 
 <script setup>
 import { ref, computed, watch } from 'vue';
-import { Link, router } from '@inertiajs/vue3';
+import { Link, router, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import axios from 'axios';
 import InfoCicilan from '@/Components/InfoCicilan.vue';
 import { notify, askConfirm, useEscapeKey } from '@/composables/useFeedback';
+import { maskNik, maskPhone } from '@/utils/privacy';
 
 const props = defineProps({
     pelangganList: {
@@ -1306,6 +1326,29 @@ const props = defineProps({
         })
     }
 });
+
+const page = usePage();
+const showSensitiveData = ref(false);
+const canRevealSensitive = computed(() => {
+    const role = page.props.auth?.user?.role;
+    return role === 'admin' || role === 'pengelola';
+});
+
+const formatDisplayNik = (pelanggan) => {
+    if (!pelanggan?.nik && !pelanggan?.nik_masked) return '-';
+    if (showSensitiveData.value && canRevealSensitive.value) {
+        return pelanggan.nik || '-';
+    }
+    return pelanggan.nik_masked || maskNik(pelanggan.nik);
+};
+
+const formatDisplayPhone = (pelanggan) => {
+    if (!pelanggan?.no_whatsapp && !pelanggan?.no_whatsapp_masked) return '-';
+    if (showSensitiveData.value && canRevealSensitive.value) {
+        return pelanggan.no_whatsapp || '-';
+    }
+    return pelanggan.no_whatsapp_masked || maskPhone(pelanggan.no_whatsapp);
+};
 
 const allPelanggan = ref(props.pelangganList || []);
 const searchQuery = ref('');
@@ -2172,7 +2215,7 @@ const sendReceipt = async (pembayaranId) => {
         
         if (response.data.wa_link) {
             window.open(response.data.wa_link, '_blank');
-            notify(`Struk siap dikirim ke ${response.data.pelanggan_nama} (${response.data.no_whatsapp}) via WhatsApp.`, 'success', 6000);
+            notify(`Struk siap dikirim ke ${response.data.pelanggan_nama} (${maskPhone(response.data.no_whatsapp)}) via WhatsApp.`, 'success', 6000);
         }
     } catch (error) {
         if (error.response?.status === 422) {
@@ -2234,7 +2277,7 @@ const buildBtPreviewLines = (d, cols) => {
     lines.push({ text: 'ID Pelanggan : ' + d.pelanggan_id, style: 'normal' });
     lines.push({ text: 'Nama         : ' + d.pelanggan_nama, style: 'normal' });
     lines.push({ text: 'Alamat       : RT ' + d.rt + ' / RW ' + d.rw, style: 'normal' });
-    if (d.no_whatsapp) lines.push({ text: 'No. WhatsApp : ' + d.no_whatsapp, style: 'normal' });
+    if (d.no_whatsapp) lines.push({ text: 'No. WhatsApp : ' + maskPhone(d.no_whatsapp), style: 'normal' });
     lines.push({ text: dash(), style: 'dash' });
     lines.push({ text: 'No. Transaksi: #' + String(d.id).padStart(6, '0'), style: 'normal' });
     lines.push({ text: 'Tanggal Bayar: ' + d.tanggal_bayar, style: 'normal' });
@@ -2396,7 +2439,7 @@ const buildEscPos = (d, cols) => {
     line('ID Pelanggan : ' + d.pelanggan_id);
     line('Nama         : ' + d.pelanggan_nama);
     line('Alamat       : RT ' + d.rt + ' / RW ' + d.rw);
-    if (d.no_whatsapp) line('No. WhatsApp : ' + d.no_whatsapp);
+    if (d.no_whatsapp) line('No. WhatsApp : ' + maskPhone(d.no_whatsapp));
     line();
     dash();
     line('No. Transaksi: #' + String(d.id).padStart(6, '0'));

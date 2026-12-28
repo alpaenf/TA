@@ -205,7 +205,7 @@
                 <td>{{ $p->alamat }}</td>
                 <td class="text-center">{{ $p->rt }}/{{ $p->rw }}</td>
                 <td>{{ $p->wilayah ?? '-' }}</td>
-                <td>{{ $p->no_whatsapp ?? '-' }}</td>
+                <td>{{ \App\Helpers\PrivacyHelper::maskPhone($p->no_whatsapp) ?? '-' }}</td>
                 <td class="text-center">
                     @if($p->status_aktif)
                         <span class="badge badge-success">Aktif</span>

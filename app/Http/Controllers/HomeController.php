@@ -6,6 +6,7 @@ use App\Models\Pelanggan;
 use App\Models\Pembayaran;
 use App\Models\PaymentSetting;
 use App\Exports\PelangganExport;
+use App\Helpers\PrivacyHelper;
 use App\Helpers\WilayahHelper;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -389,12 +390,17 @@ class HomeController extends Controller
             // List bulan yang sudah bayar (untuk penanda di UI)
             $bulanDibayar = $p->pembayarans->pluck('bulan_bayar')->toArray();
         
+            $isPenarikUser = auth()->user()?->isPenarik() ?? false;
+
             return [
                 'id' => $p->id,
                 'id_pelanggan' => $p->id_pelanggan,
                 'nama_pelanggan' => $p->nama_pelanggan,
-                'nik' => $p->nik,
+                // Penarik tidak pernah menerima NIK mentah dari server
+                'nik' => $isPenarikUser ? PrivacyHelper::maskNik($p->nik) : $p->nik,
+                'nik_masked' => PrivacyHelper::maskNik($p->nik),
                 'no_whatsapp' => $p->no_whatsapp,
+                'no_whatsapp_masked' => PrivacyHelper::maskPhone($p->no_whatsapp),
                 'rt' => $p->rt,
                 'rw' => $p->rw,
                 'kategori' => $p->kategori ?? 'umum',

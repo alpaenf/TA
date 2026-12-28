@@ -154,7 +154,7 @@
             @if($pembayaran['no_whatsapp'])
             <div class="info-row">
                 <div class="info-label">No. WhatsApp</div>
-                <div class="info-value">: {{ $pembayaran['no_whatsapp'] }}</div>
+                <div class="info-value">: {{ \App\Helpers\PrivacyHelper::maskPhone($pembayaran['no_whatsapp']) }}</div>
             </div>
             @endif
         </div>

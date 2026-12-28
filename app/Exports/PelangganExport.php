@@ -65,7 +65,7 @@ class PelangganExport implements FromCollection, WithHeadings, WithStyles, WithT
                 $p->alamat,
                 'RT ' . $p->rt . ' / RW ' . $p->rw,
                 $p->wilayah ?? '-',
-                $p->no_whatsapp ?? '-',
+                \App\Helpers\PrivacyHelper::maskPhone($p->no_whatsapp) ?? '-',
                 $p->kategori ?? '-',
                 $p->status_aktif ? 'Aktif' : 'Nonaktif',
                 $p->tanggal_pasang ? \Carbon\Carbon::parse($p->tanggal_pasang)->format('d/m/Y') : '-',
