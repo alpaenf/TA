@@ -21,9 +21,15 @@ class OCRController extends Controller
      */
     public function readMeter(Request $request)
     {
-        $request->validate(['image' => 'required|string']);
+        $request->validate([
+            'image' => 'required|string',
+            'meteran_sebelum' => 'nullable|numeric|min:0',
+        ]);
 
         $rawImage = $request->input('image');
+        $meteranSebelum = $request->filled('meteran_sebelum')
+            ? (float) $request->input('meteran_sebelum')
+            : null;
 
         // Normalisasi: ekstrak base64 murni dari data-URI
         $imageData = $rawImage;
@@ -38,13 +44,14 @@ class OCRController extends Controller
         if (str_starts_with($imageData, 'blob:') || str_starts_with($imageData, 'http')) {
             return response()->json([
                 'success' => false,
+                'reason' => 'invalid_image',
                 'message' => 'Format gambar tidak valid (harus Base64).',
             ], 400);
         }
 
         // Cek cache berdasarkan hash gambar + mode digit merah (hemat token saat klik scan ulang)
         $includeRed = (bool) config('services.ocr.include_red_digits', true);
-        $cacheKey = 'ocr_meter_v2:' . ($includeRed ? 'all:' : 'blk:') . hash('sha256', $imageData);
+        $cacheKey = 'ocr_meter_v3:' . ($includeRed ? 'all:' : 'blk:') . hash('sha256', $imageData);
         $cacheTtl = max(60, (int) config('services.ocr.cache_ttl_seconds', 3600));
         if (!$request->boolean('force_refresh')) {
             $cached = $this->cacheGet($cacheKey);
@@ -70,48 +77,101 @@ class OCRController extends Controller
         $startedAt = microtime(true);
         $primaryProvider = strtolower(trim((string) config('services.ocr.primary_provider', 'groq')));
 
-        // Prompt terstruktur per-kotak (black + red + digits) yang ringkas agar inferensi cepat
-        // sekaligus mencegah penggandaan digit (00220 -> 2220) atau pembacaan m2/m3 di luar kotak.
-        $prompt = 'Baca tiap kotak digit odometer meter air kiri-kanan (pertahankan 0 di depan). '
-            . 'Pisahkan digit hitam (black) dan merah (red), lalu gabungkan di digits. '
-            . 'Abaikan m3/m2/no seri/jarum. '
-            . 'JSON saja: {"black":"0014","red":"7","digits":"00147"} atau {"digits":null}.';
+        // Prompt sadar 7 kondisi fisik meteran (jarak jauh, buram, silau, miring/terbalik,
+        // digit setengah berputar, pemisahan digit hitam/merah, dan pengecoh no seri/m3).
+        $prompt = 'Baca tiap kotak digit di dalam jendela counter odometer meter air dari kiri ke kanan (pertahankan 0 di depan). '
+            . 'Jika foto miring/terbalik, ikuti arah tegak label m3 di atas jendela angka. '
+            . 'Pisahkan digit hitam (black) dan digit merah (red), lalu gabungkan di digits. '
+            . 'Jika ada digit setengah berputar (transisi antar dua angka), baca angka yang sedang masuk dan set "half_rolled":true. '
+            . 'Abaikan m3, m2, nomor seri, merek, dan jarum bulat. '
+            . 'PENTING: Jika angka terlalu jauh/kecil, buram, tertutup silau/embun, atau tidak terbaca yakin, WAJIB balas {"clear":false,"digits":null} dan JANGAN menebak. '
+            . 'Balas HANYA JSON: {"clear":true,"half_rolled":false,"black":"0014","red":"7","digits":"00147"} atau {"clear":false,"digits":null}.';
 
         $errors = [];
+        $unreadableCount = 0;
+        $suspectCandidate = null;
 
-        $runGroq = function () use ($groqKeys, $groqModels, $prompt, $mimeType, $imageData, &$errors, $cacheKey, $cacheTtl, $startedAt) {
+        $evaluateCandidate = function (?array $result) use ($meteranSebelum, &$unreadableCount, &$suspectCandidate, $cacheKey, $cacheTtl, $startedAt) {
+            if ($result === null) {
+                return null;
+            }
+
+            if (!empty($result['unreadable'])) {
+                $unreadableCount++;
+                return null;
+            }
+
+            $suspicious = $this->isSuspiciousReading($result['value'], $meteranSebelum);
+            $halfRolled = !empty($result['half_rolled']);
+
+            // Cek kewajaran terhadap meteran_sebelum atau digit setengah berputar:
+            // eskalasi ke model Vision kedua untuk verifikasi silang sebelum diterima.
+            if ($suspicious || $halfRolled) {
+                if ($suspectCandidate === null) {
+                    $result['needs_review'] = true;
+                    $result['review_reason'] = $halfRolled
+                        ? 'Terdeteksi angka setengah berputar (transisi). Mohon cocokkan kembali dengan meteran fisik.'
+                        : 'Angka terbaca berbeda jauh dari bulan lalu. Mohon periksa kembali atau foto ulang lebih dekat.';
+                    $suspectCandidate = $result;
+                    return null;
+                }
+
+                if ($suspectCandidate['value'] === $result['value']) {
+                    // Kedua model Vision independen sepakat pada angka yang sama
+                    $result['needs_review'] = $halfRolled || $suspicious;
+                    $result['review_reason'] = $halfRolled
+                        ? 'Kedua mesin OCR sepakat, namun ada angka setengah berputar. Pastikan digit terakhir sesuai.'
+                        : 'Kedua mesin OCR sepakat pada angka ini. Pastikan pembacaan fisik sudah benar.';
+                    $result['cross_verified'] = true;
+                    $result['elapsed_ms'] = (int) round((microtime(true) - $startedAt) * 1000);
+                    $this->cachePut($cacheKey, $result, $cacheTtl);
+                    return response()->json($result);
+                }
+
+                // Model kedua memberi angka wajar saat model pertama mencurigakan -> pilih yang wajar
+                if (!$suspicious && !$halfRolled) {
+                    $result['elapsed_ms'] = (int) round((microtime(true) - $startedAt) * 1000);
+                    $this->cachePut($cacheKey, $result, $cacheTtl);
+                    return response()->json($result);
+                }
+
+                return null;
+            }
+
+            $result['elapsed_ms'] = (int) round((microtime(true) - $startedAt) * 1000);
+            $this->cachePut($cacheKey, $result, $cacheTtl);
+            return response()->json($result);
+        };
+
+        $runGroq = function () use ($groqKeys, $groqModels, $prompt, $mimeType, $imageData, &$errors, $evaluateCandidate) {
             if (empty($groqKeys)) {
                 return null;
             }
             foreach ($groqModels as $groqModel) {
                 foreach ($groqKeys as $idx => $groqKey) {
                     $result = $this->tryGroqVision($groqKey, $idx, $groqModel, $prompt, $mimeType, $imageData, $errors, 6);
-                    if ($result !== null) {
-                        $result['elapsed_ms'] = (int) round((microtime(true) - $startedAt) * 1000);
-                        $this->cachePut($cacheKey, $result, $cacheTtl);
-                        return response()->json($result);
+                    if ($resp = $evaluateCandidate($result)) {
+                        return $resp;
                     }
                 }
             }
             return null;
         };
 
-        $runGeminiPrimary = function () use ($geminiKeys, $geminiPrimary, $prompt, $mimeType, $imageData, &$errors, $cacheKey, $cacheTtl, $startedAt) {
+        $runGeminiPrimary = function () use ($geminiKeys, $geminiPrimary, $prompt, $mimeType, $imageData, &$errors, $evaluateCandidate) {
             if (empty($geminiKeys) || !$geminiPrimary) {
                 return null;
             }
             foreach ($geminiKeys as $idx => $geminiKey) {
-                $result = $this->tryGeminiVision($geminiKey, $idx, $geminiPrimary, $prompt, $mimeType, $imageData, $errors, 7);
-                if ($result !== null) {
-                    $result['elapsed_ms'] = (int) round((microtime(true) - $startedAt) * 1000);
-                    $this->cachePut($cacheKey, $result, $cacheTtl);
-                    return response()->json($result);
+                $result = $this->tryGeminiVision($geminiKey, $idx, $geminiPrimary, $prompt, $mimeType, $imageData, $errors, 8);
+                if ($resp = $evaluateCandidate($result)) {
+                    return $resp;
                 }
             }
             return null;
         };
 
-        // ── STRATEGI 1 & 2: Default Groq dulu (~1,0-1,5 dtk), fallback otomatis ke Gemini Flash-Lite ──
+        // ── STRATEGI 1 & 2: Groq (~1,1 dtk) <-> Gemini Flash-Lite (eskalasi otomatis jika foto jauh/buram/mencurigakan) ──
         if ($primaryProvider === 'gemini') {
             if ($resp = $runGeminiPrimary()) {
                 return $resp;
@@ -128,18 +188,33 @@ class OCRController extends Controller
             }
         }
 
-        // ── STRATEGI 3: Gemini fallback lebih berat (mis. gemini-3.8-flash) ──
-        if (!empty($geminiKeys) && !empty($geminiSlowFallbacks)) {
+        // ── STRATEGI 3: Gemini fallback lebih kuat (gemini-3.8-flash) hanya jika belum 2 model sepakat buram ──
+        if ($unreadableCount < 2 && !empty($geminiKeys) && !empty($geminiSlowFallbacks)) {
             foreach ($geminiSlowFallbacks as $fallbackModel) {
                 foreach ($geminiKeys as $idx => $geminiKey) {
                     $result = $this->tryGeminiVision($geminiKey, $idx, $fallbackModel, $prompt, $mimeType, $imageData, $errors, 12);
-                    if ($result !== null) {
-                        $result['elapsed_ms'] = (int) round((microtime(true) - $startedAt) * 1000);
-                        $this->cachePut($cacheKey, $result, $cacheTtl);
-                        return response()->json($result);
+                    if ($resp = $evaluateCandidate($result)) {
+                        return $resp;
                     }
                 }
             }
+        }
+
+        // Jika model Vision menyatakan tidak terbaca, lebih baik tolak dengan pesan jelas daripada mengisi angka ngaco.
+        if ($unreadableCount > 0) {
+            return response()->json([
+                'success' => false,
+                'reason' => 'unreadable',
+                'message' => 'Angka meteran terlalu jauh, kecil, atau buram. Dekatkan kamera atau gunakan tombol Zoom (2x / 3x) lalu foto ulang.',
+                'details' => $errors,
+            ], 422);
+        }
+
+        if ($suspectCandidate !== null) {
+            $suspectCandidate['confidence'] = 65;
+            $suspectCandidate['needs_review'] = true;
+            $suspectCandidate['elapsed_ms'] = (int) round((microtime(true) - $startedAt) * 1000);
+            return response()->json($suspectCandidate);
         }
 
         // ── STRATEGI 4: Python AI Engine (hanya jika AI_ENGINE_URL diisi) ────
@@ -159,17 +234,9 @@ class OCRController extends Controller
                         'engine' => $aiResp->json('engine', 'easyocr+opencv'),
                     ];
 
-                    Log::info('[OCR] Python AI Engine berhasil', [
-                        'value' => $result['value'],
-                        'confidence' => $result['confidence'],
-                        'engine' => $result['engine'],
-                    ]);
-
                     $this->cachePut($cacheKey, $result, $cacheTtl);
                     return response()->json($result);
                 }
-
-                Log::warning('[OCR] Python AI Engine response not successful', ['resp' => $aiResp->json()]);
             } catch (\Throwable $e) {
                 Log::info('[OCR] Python AI Engine tidak merespon: ' . $e->getMessage());
             }
@@ -179,9 +246,10 @@ class OCRController extends Controller
 
         return response()->json([
             'success' => false,
-            'message' => 'Angka meteran belum terbaca oleh server OCR. Mencoba pembacaan lokal atau silakan isi manual.',
+            'reason' => 'engine_unavailable',
+            'message' => 'Server OCR sedang sibuk. Mencoba pembacaan lokal atau silakan ketik angka secara manual.',
             'details' => $errors,
-        ], 422);
+        ], 503);
     }
 
     /**
@@ -206,7 +274,7 @@ class OCRController extends Controller
         try {
             $generationConfig = [
                 'temperature' => 0.0,
-                'maxOutputTokens' => 80,
+                'maxOutputTokens' => 112,
                 'responseMimeType' => 'application/json',
             ];
 
@@ -244,14 +312,19 @@ class OCRController extends Controller
 
                 $parsed = $this->parseMeterPayload($rawText);
                 if ($parsed !== null) {
+                    if (!empty($parsed['unreadable'])) {
+                        $errors[] = "{$targetModel}: gambar terlalu jauh/buram";
+                        return ['unreadable' => true, 'engine' => $targetModel];
+                    }
                     return [
                         'success' => true,
                         'value' => $parsed['value'],
                         'raw_digits' => $parsed['digits'],
                         'black_digits' => $parsed['black'],
                         'red_digits' => $parsed['red'],
+                        'half_rolled' => !empty($parsed['half_rolled']),
                         'raw' => $rawText,
-                        'confidence' => 98,
+                        'confidence' => !empty($parsed['half_rolled']) ? 84 : 98,
                         'engine' => $targetModel,
                     ];
                 }
@@ -315,7 +388,7 @@ class OCRController extends Controller
                         ],
                     ],
                     'temperature' => 0,
-                    'max_tokens' => 64,
+                    'max_tokens' => 96,
                     'response_format' => ['type' => 'json_object'],
                 ]);
 
@@ -325,14 +398,19 @@ class OCRController extends Controller
 
                 $parsed = $this->parseMeterPayload($rawText);
                 if ($parsed !== null) {
+                    if (!empty($parsed['unreadable'])) {
+                        $errors[] = "{$groqModel}: gambar terlalu jauh/buram";
+                        return ['unreadable' => true, 'engine' => $groqModel];
+                    }
                     return [
                         'success' => true,
                         'value' => $parsed['value'],
                         'raw_digits' => $parsed['digits'],
                         'black_digits' => $parsed['black'],
                         'red_digits' => $parsed['red'],
+                        'half_rolled' => !empty($parsed['half_rolled']),
                         'raw' => $rawText,
-                        'confidence' => 97,
+                        'confidence' => !empty($parsed['half_rolled']) ? 82 : 97,
                         'engine' => $groqModel,
                     ];
                 }
@@ -428,6 +506,16 @@ class OCRController extends Controller
         $json = json_decode($clean, true);
 
         if (is_array($json)) {
+            if (array_key_exists('clear', $json) && $json['clear'] === false) {
+                return ['unreadable' => true];
+            }
+
+            if (array_key_exists('digits', $json) && $json['digits'] === null && empty($json['black']) && empty($json['red'])) {
+                return ['unreadable' => true];
+            }
+
+            $halfRolled = !empty($json['half_rolled']);
+
             $black = isset($json['black']) && $json['black'] !== null
                 ? preg_replace('/[^\d]/', '', (string) $json['black'])
                 : '';
@@ -449,6 +537,7 @@ class OCRController extends Controller
                         'digits' => $combined,
                         'black' => $black,
                         'red' => $red,
+                        'half_rolled' => $halfRolled,
                     ];
                 }
             }
@@ -461,6 +550,7 @@ class OCRController extends Controller
                         'digits' => $digits,
                         'black' => $black,
                         'red' => $red,
+                        'half_rolled' => $halfRolled,
                     ];
                 }
             }
@@ -494,6 +584,27 @@ class OCRController extends Controller
             'black' => '',
             'red' => '',
         ];
+    }
+
+    /**
+     * Deteksi pembacaan yang patut diverifikasi silang ke model kedua
+     * (mis. angka lebih kecil dari meteran bulan lalu atau lonjakan tak wajar > 1000 m³).
+     */
+    private function isSuspiciousReading(int $value, ?float $meteranSebelum): bool
+    {
+        if ($meteranSebelum === null || $meteranSebelum <= 0) {
+            return false;
+        }
+
+        if ($value < $meteranSebelum) {
+            return true;
+        }
+
+        if (($value - $meteranSebelum) > 1000) {
+            return true;
+        }
+
+        return false;
     }
 
     /**

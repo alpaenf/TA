@@ -169,29 +169,61 @@
                                 </div>
                             </div>
 
-                            <!-- Error OCR -->
+                            <!-- Error / Peringatan OCR -->
                             <div
-                                v-else-if="ocrError"
+                                v-if="ocrError"
                                 role="alert"
                                 class="p-2.5 bg-amber-50 border border-amber-300 border-l-4 border-l-amber-600 rounded-md text-xs text-amber-900 font-medium leading-relaxed"
                             >
                                 {{ ocrError }}
                             </div>
 
-                            <!-- Hasil OCR Sukses (ringkas & rapi di HP) -->
+                            <!-- Hasil OCR Sukses (ringkas, tampilkan digit hitam vs merah + opsi koreksi cepat di HP) -->
                             <div
-                                v-else-if="ocrConfidence !== null && ocrConfidence > 0"
-                                class="p-3 bg-white border border-blue-200 border-l-4 border-l-blue-700 rounded-md flex flex-wrap items-center justify-between gap-2"
+                                v-if="!isScanningOCR && ocrConfidence !== null && ocrConfidence > 0"
+                                class="p-3 bg-white border border-blue-200 border-l-4 border-l-blue-700 rounded-md space-y-2.5"
                             >
-                                <div>
-                                    <p class="text-[11px] font-semibold text-slate-600">Angka Terbaca ({{ ocrEngineLabel }})</p>
-                                    <p class="text-lg font-bold font-mono text-slate-900 tabular-nums leading-tight mt-0.5">
-                                        {{ ocrNumericValue }} <span class="text-xs font-sans font-medium text-slate-600">m³</span>
-                                    </p>
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                        <p class="text-[11px] font-semibold text-slate-600">Angka Terbaca ({{ ocrEngineLabel }})</p>
+                                        <p class="text-lg font-bold font-mono text-slate-900 tabular-nums leading-tight mt-0.5">
+                                            {{ ocrNumericValue }} <span class="text-xs font-sans font-medium text-slate-600">m³</span>
+                                        </p>
+                                    </div>
+                                    <span class="text-xs font-semibold text-blue-800 bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-md tabular-nums">
+                                        Akurasi {{ ocrConfidence }}%
+                                    </span>
                                 </div>
-                                <span class="text-xs font-semibold text-blue-800 bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-md tabular-nums">
-                                    Akurasi {{ ocrConfidence }}%
-                                </span>
+
+                                <!-- Rincian digit hitam & merah (atasi beda standar meteran) -->
+                                <div
+                                    v-if="ocrBlackDigits && ocrRedDigits"
+                                    class="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs"
+                                >
+                                    <span class="font-mono text-slate-700">
+                                        Hitam: <strong class="text-slate-900">{{ ocrBlackDigits }}</strong>
+                                        &middot;
+                                        Merah: <strong class="text-red-700">{{ ocrRedDigits }}</strong>
+                                    </span>
+                                    <div class="inline-flex items-center gap-1.5">
+                                        <button
+                                            type="button"
+                                            @click="applyOcrDigitMode('all')"
+                                            class="min-h-[36px] px-2.5 py-1 rounded border text-xs font-semibold transition"
+                                            :class="ocrDigitMode === 'all' ? 'bg-blue-700 border-blue-700 text-white' : 'bg-slate-50 border-slate-300 text-slate-700 hover:bg-slate-100'"
+                                        >
+                                            Semua ({{ parseInt(ocrBlackDigits + ocrRedDigits, 10) }})
+                                        </button>
+                                        <button
+                                            type="button"
+                                            @click="applyOcrDigitMode('black')"
+                                            class="min-h-[36px] px-2.5 py-1 rounded border text-xs font-semibold transition"
+                                            :class="ocrDigitMode === 'black' ? 'bg-blue-700 border-blue-700 text-white' : 'bg-slate-50 border-slate-300 text-slate-700 hover:bg-slate-100'"
+                                        >
+                                            Hitam saja ({{ parseInt(ocrBlackDigits, 10) }})
+                                        </button>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -493,7 +525,8 @@
                         autoplay
                         playsinline
                         muted
-                        class="w-full h-full object-cover"
+                        class="w-full h-full object-cover transition-transform duration-150"
+                        :style="{ transform: `scale(${digitalZoomFactor})` }"
                     ></video>
 
                     <div v-if="isOpeningCamera" class="absolute inset-0 flex flex-col items-center justify-center bg-black/75 text-white text-sm gap-2">
@@ -504,20 +537,73 @@
                         <span>Menyalakan kamera...</span>
                     </div>
 
+                    <!-- Indikator kualitas frame real-time (gelap / silau / buram / siap) -->
+                    <div
+                        v-if="!isOpeningCamera && isCameraReady && frameQuality.label"
+                        class="absolute top-3 inset-x-0 flex justify-center z-10 px-3 pointer-events-none"
+                    >
+                        <span
+                            class="px-3 py-1 rounded-md text-xs font-semibold border shadow-sm"
+                            :class="frameQuality.status === 'ok'
+                                ? 'bg-emerald-950/85 border-emerald-400/60 text-emerald-100'
+                                : 'bg-amber-950/90 border-amber-400/70 text-amber-100'"
+                        >
+                            {{ frameQuality.label }}
+                        </span>
+                    </div>
+
                     <!-- Kotak panduan ROI angka odometer (crop tepat sesuai kotak 82% x 42% ini) -->
                     <div
-                        v-else
+                        v-if="!isOpeningCamera"
                         class="absolute inset-0 pointer-events-none flex items-center justify-center"
                     >
-                        <div class="w-[82%] h-[42%] relative border-2 border-white/95 rounded-lg shadow-[0_0_0_9999px_rgba(0,0,0,0.52)]">
+                        <div
+                            class="w-[82%] h-[42%] relative border-2 rounded-lg shadow-[0_0_0_9999px_rgba(0,0,0,0.52)] transition-colors"
+                            :class="frameQuality.status === 'ok' ? 'border-emerald-300' : 'border-white/95'"
+                        >
                             <div class="absolute -top-0.5 -left-0.5 w-5 h-5 border-t-4 border-l-4 border-blue-400 rounded-tl-md"></div>
                             <div class="absolute -top-0.5 -right-0.5 w-5 h-5 border-t-4 border-r-4 border-blue-400 rounded-tr-md"></div>
                             <div class="absolute -bottom-0.5 -left-0.5 w-5 h-5 border-b-4 border-l-4 border-blue-400 rounded-bl-md"></div>
                             <div class="absolute -bottom-0.5 -right-0.5 w-5 h-5 border-b-4 border-r-4 border-blue-400 rounded-br-md"></div>
+                            <!-- Garis bantu horizontal agar deretan angka sejajar tidak miring -->
+                            <div class="absolute inset-x-3 top-1/2 -translate-y-1/2 border-t border-dashed border-white/40"></div>
                             <span class="absolute -bottom-8 left-1/2 -translate-x-1/2 whitespace-nowrap bg-black/80 text-white text-xs font-medium px-2.5 py-1 rounded">
-                                Hanya deretan angka meteran
+                                Sejajarkan deretan angka di dalam kotak
                             </span>
                         </div>
+                    </div>
+
+                    <!-- Kontrol Zoom & Senter (Torch) cepat untuk meteran jauh atau gelap -->
+                    <div v-if="!isOpeningCamera && isCameraReady" class="absolute bottom-3 inset-x-0 flex items-center justify-center gap-2 z-10 px-3">
+                        <div class="inline-flex items-center gap-1 bg-black/75 border border-white/20 rounded-lg p-1">
+                            <button
+                                v-for="level in zoomLevels"
+                                :key="level"
+                                type="button"
+                                @click="setCameraZoom(level)"
+                                :aria-pressed="cameraZoom === level ? 'true' : 'false'"
+                                class="min-w-[44px] min-h-[36px] px-2.5 rounded-md text-xs font-bold tabular-nums transition"
+                                :class="cameraZoom === level ? 'bg-blue-600 text-white' : 'text-slate-200 hover:bg-white/15'"
+                            >
+                                {{ level }}x
+                            </button>
+                        </div>
+
+                        <button
+                            v-if="torchSupported"
+                            type="button"
+                            @click="toggleCameraTorch"
+                            :aria-pressed="torchEnabled ? 'true' : 'false'"
+                            class="min-h-[44px] px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition"
+                            :class="torchEnabled
+                                ? 'bg-amber-400 border-amber-300 text-slate-950'
+                                : 'bg-black/75 border-white/20 text-white hover:bg-white/15'"
+                        >
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                            </svg>
+                            <span>{{ torchEnabled ? 'Senter Nyala' : 'Senter' }}</span>
+                        </button>
                     </div>
                 </div>
 
@@ -581,18 +667,40 @@ const isScanningOCR = ref(false);
 const ocrProgress = ref(0);
 const ocrConfidence = ref(null);
 const ocrTextExtracted = ref('');
+const ocrBlackDigits = ref('');
+const ocrRedDigits = ref('');
+const ocrDigitMode = ref('all');
 const ocrStatusText = ref('');
 const ocrError = ref('');
+
+function applyOcrDigitMode(mode) {
+    ocrDigitMode.value = mode;
+    if (mode === 'black' && ocrBlackDigits.value) {
+        const val = parseInt(ocrBlackDigits.value, 10);
+        if (!Number.isNaN(val)) {
+            form.value.meteran_sesudah = val;
+            clearTimeout(anomalyDebounceTimer);
+            checkAnomalyRealtime();
+        }
+    } else if (ocrBlackDigits.value || ocrRedDigits.value) {
+        const val = parseInt(ocrBlackDigits.value + ocrRedDigits.value, 10);
+        if (!Number.isNaN(val)) {
+            form.value.meteran_sesudah = val;
+            clearTimeout(anomalyDebounceTimer);
+            checkAnomalyRealtime();
+        }
+    }
+}
 
 // AI Anomaly Detection State
 const anomalyAnalysis = ref(null);
 const isAnalyzingAnomaly = ref(false);
 
-const MAX_SAFE_UPLOAD_BYTES = 160 * 1024;
+const MAX_SAFE_UPLOAD_BYTES = 180 * 1024;
 const MAX_DIMENSION = 960;
 const MIN_DIMENSION = 520;
-const OCR_MAX_WIDTH = 480;
-const OCR_JPEG_QUALITY = 0.74;
+const OCR_MAX_WIDTH = 800;
+const OCR_JPEG_QUALITY = 0.85;
 let cachedOcrBase64 = null;
 
 const meteranSebelum = computed(() => {
@@ -902,6 +1010,11 @@ async function runOCRScan() {
 
         let csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
 
+        const ocrPayload = JSON.stringify({
+            image: base64Data,
+            meteran_sebelum: meteranSebelum.value,
+        });
+
         let response = await fetch('/api/ocr/read-meter', {
             method: 'POST',
             headers: {
@@ -910,7 +1023,7 @@ async function runOCRScan() {
                 'Accept': 'application/json',
             },
             credentials: 'same-origin',
-            body: JSON.stringify({ image: base64Data }),
+            body: ocrPayload,
         });
 
         // Handle CSRF 419 Auto Refresh & Retry once
@@ -934,7 +1047,7 @@ async function runOCRScan() {
                     'Accept': 'application/json',
                 },
                 credentials: 'same-origin',
-                body: JSON.stringify({ image: base64Data }),
+                body: ocrPayload,
             });
         }
 
@@ -950,14 +1063,29 @@ async function runOCRScan() {
             ocrProgress.value = 100;
             ocrConfidence.value = json.confidence || 95;
             ocrTextExtracted.value = `${json.value} (${json.engine || 'AI'})`;
+            ocrBlackDigits.value = json.black_digits || '';
+            ocrRedDigits.value = json.red_digits || '';
+            ocrDigitMode.value = 'all';
             form.value.meteran_sesudah = json.value;
+            if (json.needs_review) {
+                ocrError.value = json.review_reason || 'Angka terbaca berbeda jauh dari bulan lalu. Mohon periksa kembali atau foto lebih dekat.';
+            }
             // Langsung jalankan pengecekan anomali tanpa tunggu debounce ketik 650ms
             clearTimeout(anomalyDebounceTimer);
             checkAnomalyRealtime();
             return;
         }
 
-        // Backend gagal: fallback otomatis ke Tesseract.js di browser
+        // PENTING: Jika Vision AI di server secara sadar menolak karena foto terlalu jauh/buram (HTTP 422),
+        // JANGAN jalankan fallback Tesseract.js karena hanya akan menghasilkan angka acak/ngaco.
+        if (response.status === 422 || json?.reason === 'unreadable') {
+            ocrTextExtracted.value = '';
+            ocrConfidence.value = 0;
+            ocrError.value = json?.message || 'Angka meteran terlalu jauh atau buram. Dekatkan kamera / pakai Zoom (2x) lalu foto ulang.';
+            return;
+        }
+
+        // Hanya pakai fallback Tesseract.js jika server sedang tidak tersedia (5xx / 429)
         const localResult = await runTesseractFallback(base64Data);
         if (localResult && localResult.value !== null) {
             ocrProgress.value = 100;
@@ -1206,6 +1334,9 @@ function clearFotoMeteran() {
     cachedOcrBase64 = null;
     ocrConfidence.value = null;
     ocrTextExtracted.value = '';
+    ocrBlackDigits.value = '';
+    ocrRedDigits.value = '';
+    ocrDigitMode.value = 'all';
     ocrError.value = '';
 }
 
@@ -1214,7 +1345,207 @@ const isOpeningCamera = ref(false);
 const isCameraReady = ref(false);
 const cameraError = ref('');
 const videoWebcam = ref(null);
+const zoomLevels = [1, 1.5, 2, 3];
+const cameraZoom = ref(1);
+const hardwareZoomActive = ref(false);
+const torchSupported = ref(false);
+const torchEnabled = ref(false);
+const frameQuality = ref({ status: 'ok', label: '' });
+const digitalZoomFactor = computed(() => (hardwareZoomActive.value ? 1 : cameraZoom.value));
 let mediaStream = null;
+let qualityCheckInterval = null;
+
+async function toggleCameraTorch() {
+    const track = mediaStream?.getVideoTracks?.()[0];
+    if (!track) return;
+    const nextState = !torchEnabled.value;
+    try {
+        await track.applyConstraints({ advanced: [{ torch: nextState }] });
+        torchEnabled.value = nextState;
+    } catch (e) {
+        torchSupported.value = false;
+        torchEnabled.value = false;
+    }
+}
+
+/**
+ * Analisis kualitas frame ROI secara real-time (gelap, silau, buram) pada canvas kecil 160x90 (< 1.5 ms).
+ */
+function startFrameQualityMonitor() {
+    stopFrameQualityMonitor();
+    const qCanvas = document.createElement('canvas');
+    qCanvas.width = 160;
+    qCanvas.height = 90;
+    const qCtx = qCanvas.getContext('2d', { willReadFrequently: true });
+
+    qualityCheckInterval = setInterval(() => {
+        const video = videoWebcam.value;
+        if (!video || !isCameraReady.value || video.readyState < 2 || !video.videoWidth) {
+            return;
+        }
+
+        try {
+            const srcW = video.videoWidth;
+            const srcH = video.videoHeight;
+            const z = Math.max(1, digitalZoomFactor.value);
+            const roiW = Math.max(40, Math.round((srcW * 0.72) / z));
+            const roiH = Math.max(24, Math.round((srcH * 0.36) / z));
+            const roiX = Math.round((srcW - roiW) / 2);
+            const roiY = Math.round((srcH - roiH) / 2);
+
+            qCtx.drawImage(video, roiX, roiY, roiW, roiH, 0, 0, 160, 90);
+            const data = qCtx.getImageData(0, 0, 160, 90).data;
+
+            const n = 160 * 90;
+            const luma = new Float32Array(n);
+            let sumLuma = 0;
+            let glarePixels = 0;
+
+            for (let i = 0; i < n; i++) {
+                const r = data[i * 4];
+                const g = data[i * 4 + 1];
+                const b = data[i * 4 + 2];
+                const y = 0.299 * r + 0.587 * g + 0.114 * b;
+                luma[i] = y;
+                sumLuma += y;
+                if (r >= 248 && g >= 248 && b >= 248) {
+                    glarePixels++;
+                }
+            }
+
+            const meanLuma = sumLuma / n;
+            const glareRatio = glarePixels / n;
+
+            // Laplacian variance (ketajaman tepi digit)
+            let lapSum = 0;
+            let lapSqSum = 0;
+            let lapCount = 0;
+            for (let row = 1; row < 89; row++) {
+                const rowOff = row * 160;
+                for (let col = 1; col < 159; col++) {
+                    const idx = rowOff + col;
+                    const lap =
+                        4 * luma[idx] -
+                        luma[idx - 1] -
+                        luma[idx + 1] -
+                        luma[idx - 160] -
+                        luma[idx + 160];
+                    lapSum += lap;
+                    lapSqSum += lap * lap;
+                    lapCount++;
+                }
+            }
+            const lapMean = lapSum / lapCount;
+            const sharpness = lapSqSum / lapCount - lapMean * lapMean;
+
+            if (meanLuma < 52) {
+                frameQuality.value = {
+                    status: 'warn',
+                    label: torchSupported.value
+                        ? 'Terlalu gelap: nyalakan tombol Senter'
+                        : 'Cahaya terlalu gelap: beri penerangan tambahan',
+                };
+            } else if (glareRatio > 0.22) {
+                frameQuality.value = {
+                    status: 'warn',
+                    label: 'Silau di kaca: miringkan sedikit sudut HP',
+                };
+            } else if (sharpness < 38) {
+                frameQuality.value = {
+                    status: 'warn',
+                    label: 'Kurang fokus / buram: tahan HP atau mundur sedikit',
+                };
+            } else {
+                frameQuality.value = {
+                    status: 'ok',
+                    label: 'Pencahayaan & fokus bagus: siap jepret',
+                };
+            }
+        } catch (e) {
+            // Abaikan error sementara saat frame belum siap
+        }
+    }, 450);
+}
+
+function stopFrameQualityMonitor() {
+    if (qualityCheckInterval) {
+        clearInterval(qualityCheckInterval);
+        qualityCheckInterval = null;
+    }
+    frameQuality.value = { status: 'ok', label: '' };
+}
+
+/**
+ * Perbaiki kontras secara halus hanya jika foto redup atau berkabut ringan (percentile stretch).
+ */
+function enhanceLowContrastCanvasIfNeeded(ctx, width, height) {
+    try {
+        const imgData = ctx.getImageData(0, 0, width, height);
+        const d = imgData.data;
+        const hist = new Uint32Array(256);
+        const total = width * height;
+        let sum = 0;
+
+        for (let i = 0; i < d.length; i += 4) {
+            const y = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+            hist[y]++;
+            sum += y;
+        }
+
+        const mean = sum / total;
+        // Cari persentil 2% dan 98%
+        let acc = 0;
+        let pLow = 0;
+        let pHigh = 255;
+        const lowCut = total * 0.02;
+        const highCut = total * 0.98;
+        for (let v = 0; v < 256; v++) {
+            acc += hist[v];
+            if (acc <= lowCut) pLow = v;
+            if (acc <= highCut) pHigh = v;
+        }
+
+        const span = pHigh - pLow;
+        // Hanya terapkan jika gambar benar-benar gelap (mean < 90) atau kontras sempit (span < 135)
+        if ((mean >= 90 && span >= 135) || span < 15) {
+            return;
+        }
+
+        const scale = 240 / span;
+        for (let i = 0; i < d.length; i += 4) {
+            d[i] = Math.max(0, Math.min(255, Math.round((d[i] - pLow) * scale + 8)));
+            d[i + 1] = Math.max(0, Math.min(255, Math.round((d[i + 1] - pLow) * scale + 8)));
+            d[i + 2] = Math.max(0, Math.min(255, Math.round((d[i + 2] - pLow) * scale + 8)));
+        }
+        ctx.putImageData(imgData, 0, 0);
+    } catch (e) {
+        // Biarkan gambar asli bila gagal
+    }
+}
+
+async function setCameraZoom(level) {
+    cameraZoom.value = level;
+    hardwareZoomActive.value = false;
+
+    const track = mediaStream?.getVideoTracks?.()[0];
+    if (!track || typeof track.getCapabilities !== 'function') {
+        return;
+    }
+
+    try {
+        const caps = track.getCapabilities();
+        if (caps?.zoom) {
+            const clamped = Math.max(caps.zoom.min ?? 1, Math.min(caps.zoom.max ?? level, level));
+            await track.applyConstraints({ advanced: [{ zoom: clamped }] });
+            if (Math.abs(clamped - level) < 0.15) {
+                hardwareZoomActive.value = true;
+            }
+        }
+    } catch (e) {
+        // Browser/kamera tidak mendukung hardware zoom -> otomatis pakai digital crop zoom
+        hardwareZoomActive.value = false;
+    }
+}
 
 function openNativeCameraFallback() {
     if (inputFotoKamera.value) {
@@ -1290,6 +1621,19 @@ async function startLiveCamera() {
 
         await video.play().catch((pe) => console.warn('Video play warning:', pe));
         isCameraReady.value = true;
+
+        // Deteksi dukungan lampu senter (torch) perangkat
+        const track = mediaStream.getVideoTracks?.()[0];
+        if (track && typeof track.getCapabilities === 'function') {
+            try {
+                const caps = track.getCapabilities();
+                torchSupported.value = Boolean(caps?.torch);
+            } catch (e) {
+                torchSupported.value = false;
+            }
+        }
+
+        startFrameQualityMonitor();
     } catch (err) {
         console.error('[Webcam Error]:', err);
         closeLiveCamera();
@@ -1328,34 +1672,30 @@ function captureFromLiveCamera() {
     }
 
     // Crop tepat sesuai kotak panduan (82% lebar x 42% tinggi di tengah area tampil)
-    const cropW = Math.max(80, Math.round(visibleW * 0.82));
-    const cropH = Math.max(40, Math.round(visibleH * 0.42));
+    // dan perhitungkan digital zoom jika hardware zoom tidak dipakai.
+    const z = Math.max(1, digitalZoomFactor.value);
+    const cropW = Math.max(80, Math.round((visibleW * 0.82) / z));
+    const cropH = Math.max(40, Math.round((visibleH * 0.42) / z));
     const cropX = Math.max(0, Math.round(offsetX + (visibleW - cropW) / 2));
     const cropY = Math.max(0, Math.round(offsetY + (visibleH - cropH) / 2));
 
-    // Buat 1 canvas utama (<= 720px untuk bukti tersimpan) dan 1 payload OCR (<= 480px) sekaligus tanpa re-decode
-    const outW = Math.min(720, cropW);
-    const outH = Math.max(100, Math.round(cropH * (outW / cropW)));
+    // Resolusi OCR hingga 800px (tajam meski foto agak jauh, ukuran tetap ringan ~25-45 KB)
+    const outW = Math.min(OCR_MAX_WIDTH, Math.max(480, cropW));
+    const outH = Math.max(120, Math.round(cropH * (outW / cropW)));
 
     const canvas = document.createElement('canvas');
     canvas.width = outW;
     canvas.height = outH;
     const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(video, cropX, cropY, cropW, cropH, 0, 0, outW, outH);
 
+    // Tingkatkan kontras secara adaptif hanya bila foto gelap/berkabut ringan
+    enhanceLowContrastCanvasIfNeeded(ctx, outW, outH);
+
     // Payload OCR langsung dari memori (0ms FileReader/re-decode)
-    let directOcrBase64;
-    if (outW > OCR_MAX_WIDTH) {
-        const ocrW = OCR_MAX_WIDTH;
-        const ocrH = Math.max(80, Math.round(outH * (ocrW / outW)));
-        const ocrCanvas = document.createElement('canvas');
-        ocrCanvas.width = ocrW;
-        ocrCanvas.height = ocrH;
-        ocrCanvas.getContext('2d').drawImage(canvas, 0, 0, ocrW, ocrH);
-        directOcrBase64 = ocrCanvas.toDataURL('image/jpeg', OCR_JPEG_QUALITY);
-    } else {
-        directOcrBase64 = canvas.toDataURL('image/jpeg', OCR_JPEG_QUALITY);
-    }
+    const directOcrBase64 = canvas.toDataURL('image/jpeg', OCR_JPEG_QUALITY);
 
     canvas.toBlob(async (blob) => {
         if (!blob) {
@@ -1365,10 +1705,11 @@ function captureFromLiveCamera() {
         const file = new File([blob], `foto_meteran_${Date.now()}.jpg`, { type: 'image/jpeg' });
         closeLiveCamera();
         await setCapturedFile(file, true, true, directOcrBase64);
-    }, 'image/jpeg', 0.74);
+    }, 'image/jpeg', 0.8);
 }
 
 function closeLiveCamera() {
+    stopFrameQualityMonitor();
     if (mediaStream) {
         mediaStream.getTracks().forEach((track) => track.stop());
         mediaStream = null;
@@ -1376,6 +1717,10 @@ function closeLiveCamera() {
     if (videoWebcam.value) {
         videoWebcam.value.srcObject = null;
     }
+    cameraZoom.value = 1;
+    hardwareZoomActive.value = false;
+    torchSupported.value = false;
+    torchEnabled.value = false;
     isCameraReady.value = false;
     isOpeningCamera.value = false;
     showCameraModal.value = false;
