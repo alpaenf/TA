@@ -1,398 +1,281 @@
 <template>
     <AppLayout>
-        <div class="py-8">
-            <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="min-h-screen bg-slate-50 pb-12 pt-4 sm:py-8">
+            <div class="max-w-2xl mx-auto px-3 sm:px-6">
                 <!-- Header -->
-                <div class="mb-8">
-                    <h1 class="text-3xl font-bold text-gray-900">Scan QR Code Pelanggan</h1>
-                    <p class="mt-2 text-sm text-gray-600">
-                        Scan QR code pada kartu pelanggan untuk input meteran
+                <div class="mb-4 sm:mb-6">
+                    <h1 class="text-xl sm:text-2xl font-bold text-slate-900">Pindai QR Pelanggan</h1>
+                    <p class="mt-1 text-xs sm:text-sm text-slate-600">
+                        Scan QR pada kartu pelanggan untuk membuka form pencatatan meteran.
                     </p>
                 </div>
 
-            <!-- Camera Scanner -->
-            <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
-                <div class="space-y-4">
-                    <!-- Loading overlay during QR lookup / image processing -->
-                    <div v-if="loading" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-                        <div class="bg-white rounded-lg p-6 text-center shadow-xl">
-                            <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
-                            <p class="text-gray-700 font-medium">{{ loadingMessage }}</p>
+                <!-- Main Scanner Card -->
+                <div class="bg-white border border-slate-200 rounded-xl p-4 sm:p-6 mb-4">
+                    <div class="space-y-4">
+                        <!-- Loading overlay during QR lookup / image processing -->
+                        <div v-if="loading" class="fixed inset-0 bg-slate-900/60 flex items-center justify-center z-50 p-4">
+                            <div class="bg-white border border-slate-200 rounded-xl px-6 py-5 text-center shadow-lg max-w-xs w-full">
+                                <div class="animate-spin rounded-full h-9 w-9 border-2 border-slate-200 border-t-blue-700 mx-auto mb-3"></div>
+                                <p class="text-sm text-slate-800 font-semibold">{{ loadingMessage }}</p>
+                            </div>
                         </div>
-                    </div>
 
-                    <!-- Pilihan Metode Scan -->
-                    <div v-if="!scannedData && !cameraLoading && !cameraStarted && !showManualInput" class="text-center space-y-4">
-                        <h2 class="text-xl font-bold text-gray-800 mb-4">Pilih Cara Scan QR Code</h2>
-                        
-                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                            <!-- Option 1: Camera -->
+                        <!-- Pilihan Metode Scan -->
+                        <div v-if="!scannedData && !cameraLoading && !cameraStarted && !showManualInput" class="space-y-3">
+                            <!-- Aksi Utama: Scan Kamera Langsung -->
                             <button
                                 type="button"
                                 @click="requestCameraPermission"
-                                class="min-h-[44px] p-6 border-2 border-blue-500 rounded-lg hover:bg-blue-50 transition-colors group"
+                                class="min-h-[56px] w-full flex items-center justify-center gap-3 px-5 py-4 rounded-xl bg-blue-700 text-white font-semibold text-base hover:bg-blue-800 active:bg-blue-900 transition"
                             >
-                                <svg class="w-16 h-16 mx-auto mb-3 text-blue-600 group-hover:text-blue-700" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                <svg class="w-6 h-6 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
                                 </svg>
-                                <div class="font-semibold text-gray-800">Scan Live</div>
-                                <div class="text-xs text-gray-600 mt-1">Real-time scanning</div>
+                                <span>Buka Kamera & Scan QR</span>
                             </button>
-                            
-                            <!-- Option 2: Upload Image -->
-                            <button
-                                type="button"
-                                @click="triggerFileInput"
-                                class="min-h-[44px] p-6 border-2 border-green-500 rounded-lg hover:bg-green-50 transition-colors group"
-                            >
-                                <svg class="w-16 h-16 mx-auto mb-3 text-green-600 group-hover:text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                                </svg>
-                                <div class="font-semibold text-gray-800">Upload Foto</div>
-                                <div class="text-xs text-gray-600 mt-1">Tanpa izin kamera</div>
-                            </button>
-                            
-                            <!-- Option 3: Manual Input -->
-                            <button
-                                type="button"
-                                @click="openManualInput"
-                                class="min-h-[44px] p-6 border-2 border-yellow-500 rounded-lg hover:bg-yellow-50 transition-colors group"
-                            >
-                                <svg class="w-16 h-16 mx-auto mb-3 text-yellow-600 group-hover:text-yellow-700" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                                </svg>
-                                <div class="font-semibold text-gray-800">Input Manual</div>
-                                <div class="text-xs text-gray-600 mt-1">Ketik ID pelanggan</div>
-                            </button>
-                        </div>
-                        
-                        <!-- Hidden File Input -->
-                        <input
-                            ref="fileInput"
-                            type="file"
-                            accept="image/*"
-                            @change="handleImageUpload"
-                            class="hidden"
-                        />
-                        
-                        <!-- Error Display -->
-                        <div v-if="cameraError" role="alert" class="p-4 bg-red-50 border-2 border-red-300 rounded-lg text-left">
-                            <div class="flex items-start gap-2 mb-3">
-                                <svg class="w-6 h-6 text-red-600 mt-0.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
-                                    <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd" />
-                                </svg>
-                                <div class="flex-1">
-                                    <p class="text-sm font-semibold text-red-900 mb-1">{{ cameraError }}</p>
-                                    <p class="text-xs text-red-700">
-                                        Gunakan <strong>"Upload Foto"</strong> atau <strong>"Input Manual"</strong> sebagai alternatif yang lebih mudah.
-                                    </p>
-                                </div>
-                            </div>
-                            <button 
-                                type="button"
-                                @click="cameraError = ''"
-                                class="min-h-[36px] px-3 py-1 bg-red-100 text-red-800 rounded hover:bg-red-200 text-xs font-medium"
-                            >
-                                Tutup Pesan
-                            </button>
-                        </div>
-                        
-                        <!-- Info Note -->
-                        <div class="mt-6 p-4 bg-blue-50 border border-blue-200 rounded-lg text-left">
-                            <div class="flex items-start gap-2">
-                                <svg class="w-5 h-5 text-blue-600 mt-0.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                                    <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clip-rule="evenodd" />
-                                </svg>
-                                <div class="flex-1">
-                                    <p class="text-sm text-blue-800 mb-2">
-                                        <strong>Tips:</strong> Jika popup izin kamera tidak muncul atau sudah ditolak, gunakan opsi <strong>"Upload Foto"</strong> atau <strong>"Input Manual"</strong> sebagai alternatif.
-                                    </p>
-                                    <details class="text-xs text-blue-700 mt-2">
-                                        <summary class="cursor-pointer font-semibold hover:text-blue-900">Cara Reset Izin Kamera (klik untuk lihat)</summary>
-                                        <ul class="mt-2 space-y-1 ml-4 list-disc">
-                                            <li><strong>Chrome:</strong> Klik ikon kunci/kamera di sebelah kiri URL, pilih Kamera, Izinkan, lalu Refresh (F5)</li>
-                                            <li><strong>Mobile Chrome:</strong> Menu tiga titik, Info Situs, Izin, Kamera, Izinkan, lalu Refresh</li>
-                                            <li><strong>Firefox:</strong> Klik ikon izin di address bar, hapus blokir kamera, lalu Refresh</li>
-                                            <li><strong>Safari:</strong> Settings, Safari, Camera, Allow</li>
-                                        </ul>
-                                    </details>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
 
-                    <!-- Camera View - Show when loading OR started -->
-                    <div v-if="!scannedData && (cameraLoading || cameraStarted)" class="relative">
-                        <!-- Loading Overlay -->
-                        <div v-if="cameraLoading" class="absolute inset-0 bg-black/70 rounded-lg flex items-center justify-center z-10">
-                            <div class="text-center text-white">
-                                <div class="animate-spin rounded-full h-16 w-16 border-b-4 border-white mx-auto mb-4"></div>
-                                <p class="text-lg font-medium">Membuka kamera...</p>
-                                <p class="text-sm text-gray-300 mt-2">Tunggu sebentar</p>
-                            </div>
-                        </div>
-                        
-                        <div class="relative aspect-[3/4] bg-black rounded-lg overflow-hidden shadow-inner">
-                            <video
-                                ref="videoElement"
-                                class="w-full h-full object-cover"
-                                autoplay
-                                playsinline
-                                muted
-                            ></video>
-                            
-                            <!-- Scanning Overlay - Fixed positioning -->
-                            <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
-                                <div class="relative">
-                                    <!-- Kotak scanner dengan garis sudut - DIPERBESAR -->
-                                    <div class="w-64 h-64 sm:w-72 sm:h-72 md:w-80 md:h-80 lg:w-96 lg:h-96 relative">
-                                        <!-- Border sudut kiri atas -->
-                                        <div class="absolute top-0 left-0 w-12 h-12 border-t-4 border-l-4 border-blue-500"></div>
-                                        <!-- Border sudut kanan atas -->
-                                        <div class="absolute top-0 right-0 w-12 h-12 border-t-4 border-r-4 border-blue-500"></div>
-                                        <!-- Border sudut kiri bawah -->
-                                        <div class="absolute bottom-0 left-0 w-12 h-12 border-b-4 border-l-4 border-blue-500"></div>
-                                        <!-- Border sudut kanan bawah -->
-                                        <div class="absolute bottom-0 right-0 w-12 h-12 border-b-4 border-r-4 border-blue-500"></div>
-                                        
-                                        <!-- Garis animasi scan -->
-                                        <div class="absolute inset-0 overflow-hidden">
-                                            <div class="h-0.5 w-full bg-gradient-to-r from-transparent via-blue-400 to-transparent animate-scan"></div>
-                                        </div>
-                                    </div>
-                                    
-                                    <!-- Label -->
-                                    <div class="mt-4 text-center">
-                                        <p class="text-white text-sm font-medium bg-black/50 px-3 py-1 rounded-full">Arahkan QR Code ke sini</p>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                        
-                        <!-- Back to Options Button -->
-                        <div class="mt-4 text-center">
-                            <button
-                                type="button"
-                                @click="backToOptions"
-                                class="min-h-[44px] px-3 text-gray-600 hover:text-gray-800 underline text-sm"
-                            >
-                                ← Kembali ke Pilihan Scan
-                            </button>
-                        </div>
-                        
-                        <!-- Camera Status -->
-                        <div class="mt-4 text-center">
-                            <p v-if="cameraError" class="text-red-600 text-sm font-medium">
-                                {{ cameraError }}
-                            </p>
-                            <div v-else-if="cameraLoading" class="flex items-center justify-center gap-2 text-blue-600 text-sm">
-                                <svg class="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
-                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                                </svg>
-                                <span>Memuat kamera...</span>
-                            </div>
-                            <p v-else class="text-gray-600">
-                                <span class="inline-flex items-center gap-2">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" />
-                                    </svg>
-                                    Scanning QR code secara real-time...
-                                </span>
-                            </p>
-                            
-                            <!-- Help Instructions -->
-                            <div v-if="cameraError" class="mt-4 p-4 bg-yellow-50 border border-yellow-200 rounded-lg text-left">
-                                <div class="flex items-start gap-2 mb-3">
-                                    <svg class="w-5 h-5 text-yellow-600 mt-0.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                                        <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd" />
+                            <!-- Alternatif Sekunder -->
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <button
+                                    type="button"
+                                    @click="triggerFileInput"
+                                    class="min-h-[48px] flex items-center gap-3 px-4 py-3 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 active:bg-slate-200 text-left transition"
+                                >
+                                    <svg class="w-5 h-5 text-slate-700 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
                                     </svg>
                                     <div>
-                                        <p class="font-semibold text-sm text-yellow-800 mb-2">Cara Mengaktifkan Kamera:</p>
-                                        <div class="text-xs text-yellow-700 space-y-2">
-                                            <p class="font-semibold text-red-600">Jika popup izin tidak muncul:</p>
-                                            <ul class="space-y-2 ml-4 list-disc">
-                                                <li><strong>Chrome Desktop:</strong> Klik ikon kunci/kamera di address bar → Pilih "Kamera" → "Izinkan" → Refresh (F5)</li>
-                                                <li><strong>Chrome Mobile:</strong> Menu (3 titik) → Setelan Situs → Kamera → Izinkan → Refresh</li>
-                                                <li><strong>Safari iOS:</strong> Settings → Safari → Camera → Allow</li>
-                                                <li><strong>Firefox:</strong> Klik ikon kamera di address bar → Hapus blokir → Refresh</li>
-                                                <li class="pt-2 border-t border-yellow-300"><strong class="text-red-600">Setelah ubah setting, REFRESH HALAMAN</strong></li>
-                                            </ul>
-                                        </div>
+                                        <div class="text-sm font-semibold text-slate-900">Upload Foto QR</div>
+                                        <div class="text-xs text-slate-600">Pilih gambar dari galeri</div>
+                                    </div>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    @click="openManualInput"
+                                    class="min-h-[48px] flex items-center gap-3 px-4 py-3 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 active:bg-slate-200 text-left transition"
+                                >
+                                    <svg class="w-5 h-5 text-slate-700 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                    </svg>
+                                    <div>
+                                        <div class="text-sm font-semibold text-slate-900">Ketik ID Pelanggan</div>
+                                        <div class="text-xs text-slate-600">Cari manual tanpa kamera</div>
+                                    </div>
+                                </button>
+                            </div>
+
+                            <!-- Hidden File Input -->
+                            <input
+                                ref="fileInput"
+                                type="file"
+                                accept="image/*"
+                                @change="handleImageUpload"
+                                class="hidden"
+                            />
+
+                            <!-- Error Display -->
+                            <div v-if="cameraError" role="alert" class="p-3.5 bg-red-50 border border-red-200 border-l-4 border-l-red-700 rounded-lg text-left space-y-2">
+                                <p class="text-sm font-semibold text-red-900">{{ cameraError }}</p>
+                                <p class="text-xs text-red-800">
+                                    Anda tetap dapat menggunakan opsi Upload Foto QR atau Ketik ID Pelanggan di atas.
+                                </p>
+                                <button
+                                    type="button"
+                                    @click="cameraError = ''"
+                                    class="min-h-[36px] px-3 py-1 bg-white border border-red-300 text-red-800 rounded-md hover:bg-red-100 text-xs font-semibold"
+                                >
+                                    Tutup Pesan
+                                </button>
+                            </div>
+
+                            <!-- Bantuan Izin Kamera (ringkas & terlipat) -->
+                            <details class="pt-2 text-xs text-slate-600">
+                                <summary class="min-h-[36px] inline-flex items-center font-semibold text-slate-700 hover:text-slate-900">
+                                    Kamera tidak mau terbuka? Lihat cara aktifkan izin
+                                </summary>
+                                <ul class="mt-2 space-y-1.5 ml-4 list-disc text-slate-700 leading-relaxed">
+                                    <li><strong>Chrome Desktop:</strong> klik ikon izin di sebelah kiri URL, pilih Kamera, lalu Izinkan dan muat ulang.</li>
+                                    <li><strong>Chrome HP:</strong> buka menu tiga titik, Setelan Situs, Kamera, lalu Izinkan dan muat ulang.</li>
+                                    <li><strong>Safari iOS:</strong> buka Settings, Safari, Camera, lalu pilih Allow.</li>
+                                </ul>
+                            </details>
+                        </div>
+
+                        <!-- Camera View -->
+                        <div v-if="!scannedData && (cameraLoading || cameraStarted)" class="space-y-3">
+                            <div class="relative aspect-[3/4] sm:aspect-[4/3] bg-black rounded-xl overflow-hidden">
+                                <div v-if="cameraLoading" class="absolute inset-0 bg-black/75 flex items-center justify-center z-10">
+                                    <div class="text-center text-white">
+                                        <div class="animate-spin rounded-full h-10 w-10 border-2 border-white/30 border-t-white mx-auto mb-3"></div>
+                                        <p class="text-sm font-medium">Membuka kamera...</p>
                                     </div>
                                 </div>
-                                <div class="mt-3 flex gap-2">
-                                    <button 
+
+                                <video
+                                    ref="videoElement"
+                                    class="w-full h-full object-cover"
+                                    autoplay
+                                    playsinline
+                                    muted
+                                ></video>
+
+                                <!-- Scanning Overlay -->
+                                <div class="absolute inset-0 flex items-center justify-center pointer-events-none p-6">
+                                    <div class="w-56 h-56 sm:w-64 sm:h-64 relative">
+                                        <div class="absolute top-0 left-0 w-9 h-9 border-t-4 border-l-4 border-white rounded-tl-md"></div>
+                                        <div class="absolute top-0 right-0 w-9 h-9 border-t-4 border-r-4 border-white rounded-tr-md"></div>
+                                        <div class="absolute bottom-0 left-0 w-9 h-9 border-b-4 border-l-4 border-white rounded-bl-md"></div>
+                                        <div class="absolute bottom-0 right-0 w-9 h-9 border-b-4 border-r-4 border-white rounded-br-md"></div>
+                                    </div>
+                                </div>
+
+                                <div class="absolute bottom-3 inset-x-0 flex justify-center pointer-events-none">
+                                    <p class="text-white text-xs font-medium bg-black/75 px-3 py-1.5 rounded-md">
+                                        Arahkan kamera ke QR kartu pelanggan
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div class="flex items-center justify-between gap-3">
+                                <button
+                                    type="button"
+                                    @click="backToOptions"
+                                    class="min-h-[44px] px-3 text-sm font-semibold text-slate-700 hover:text-slate-900 hover:bg-slate-100 rounded-lg"
+                                >
+                                    &larr; Ganti Metode
+                                </button>
+                                <span v-if="!cameraError && !cameraLoading" class="text-xs font-medium text-slate-600">
+                                    Memindai otomatis...
+                                </span>
+                            </div>
+
+                            <div v-if="cameraError" role="alert" class="p-3.5 bg-amber-50 border border-amber-300 border-l-4 border-l-amber-600 rounded-lg space-y-3">
+                                <p class="text-sm font-semibold text-amber-950">{{ cameraError }}</p>
+                                <div class="flex flex-col sm:flex-row gap-2">
+                                    <button
                                         type="button"
                                         @click="retryCamera"
-                                        class="min-h-[44px] flex-1 px-4 py-2 bg-yellow-600 text-white rounded-md hover:bg-yellow-700 text-sm font-medium inline-flex items-center justify-center gap-2"
+                                        class="min-h-[44px] flex-1 px-4 py-2 bg-amber-800 text-white rounded-lg hover:bg-amber-900 text-sm font-semibold"
                                     >
-                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                                        </svg>
                                         Coba Lagi
                                     </button>
-                                    <button 
+                                    <button
                                         type="button"
                                         @click="reloadPage"
-                                        class="min-h-[44px] flex-1 px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 text-sm font-medium inline-flex items-center justify-center gap-2"
+                                        class="min-h-[44px] flex-1 px-4 py-2 bg-white border border-slate-300 text-slate-800 rounded-lg hover:bg-slate-100 text-sm font-semibold"
                                     >
-                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                                        </svg>
-                                        Refresh Halaman
+                                        Muat Ulang Halaman
                                     </button>
                                 </div>
                             </div>
                         </div>
-                        
-                    </div>
 
-                    <!-- Manual Input -->
-                    <div v-if="showManualInput && !scannedData" class="space-y-4">
-                        <div class="text-center">
+                        <!-- Manual Input -->
+                        <div v-if="showManualInput && !scannedData" class="space-y-4">
                             <button
                                 type="button"
                                 @click="backToOptions"
-                                class="min-h-[44px] px-3 text-gray-600 hover:text-gray-800 underline text-sm mb-2"
+                                class="min-h-[44px] px-2 -ml-2 text-sm font-semibold text-slate-700 hover:text-slate-900 rounded-lg"
                             >
-                                ← Kembali ke Pilihan Scan
+                                &larr; Kembali ke Pilihan Scan
                             </button>
-                        </div>
-                        <div class="border-t pt-4">
-                        <label for="manual-id-pelanggan" class="block text-sm font-medium text-gray-700 mb-2">
-                            ID Pelanggan
-                        </label>
-                        <div class="flex gap-2">
-                            <input
-                                id="manual-id-pelanggan"
-                                v-model="manualIdPelanggan"
-                                type="text"
-                                placeholder="Masukkan ID Pelanggan"
-                                class="flex-1 rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                                @keyup.enter="scanManual"
-                            />
-                            <button
-                                type="button"
-                                @click="scanManual"
-                                :disabled="!manualIdPelanggan.trim() || loading"
-                                class="min-h-[44px] px-6 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed"
-                            >
-                                {{ loading ? 'Memproses...' : 'Cari' }}
-                            </button>
-                        </div>
-                        </div>
-                    </div>
 
-                    <!-- Scanned Data Display -->
-                    <div v-if="scannedData" class="border-t pt-4">
-                        <div class="bg-green-50 border border-green-200 rounded-lg p-4 mb-4">
-                            <div class="flex items-center">
-                                <svg class="h-6 w-6 text-green-600 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
-                                </svg>
-                                <span class="text-green-800 font-medium">QR Code berhasil di-scan!</span>
+                            <div class="space-y-2">
+                                <label for="manual-id-pelanggan" class="block text-sm font-semibold text-slate-800">
+                                    ID Pelanggan
+                                </label>
+                                <div class="flex flex-col sm:flex-row gap-2.5">
+                                    <input
+                                        id="manual-id-pelanggan"
+                                        v-model="manualIdPelanggan"
+                                        type="text"
+                                        placeholder="Masukkan ID Pelanggan"
+                                        class="min-h-[48px] flex-1 px-3.5 py-2.5 rounded-lg border border-slate-300 text-base text-slate-900 focus:border-blue-700 focus:ring-2 focus:ring-blue-600"
+                                        @keyup.enter="scanManual"
+                                    />
+                                    <button
+                                        type="button"
+                                        @click="scanManual"
+                                        :disabled="!manualIdPelanggan.trim() || loading"
+                                        class="min-h-[48px] px-6 py-2.5 bg-blue-700 text-white rounded-lg font-semibold text-sm hover:bg-blue-800 disabled:opacity-50 disabled:cursor-not-allowed"
+                                    >
+                                        {{ loading ? 'Mencari...' : 'Cari Pelanggan' }}
+                                    </button>
+                                </div>
                             </div>
                         </div>
 
-                        <!-- Customer Info -->
-                        <div class="bg-blue-50 rounded-lg p-6 mb-4">
-                            <h3 class="text-lg font-semibold text-gray-900 mb-4">Data Pelanggan</h3>
-                            <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                                <div>
-                                    <dt class="text-sm font-medium text-gray-500">ID Pelanggan</dt>
-                                    <dd class="mt-1 text-sm text-gray-900 font-semibold">{{ scannedData.pelanggan.id_pelanggan }}</dd>
-                                </div>
-                                <div>
-                                    <dt class="text-sm font-medium text-gray-500">Nama</dt>
-                                    <dd class="mt-1 text-sm text-gray-900 font-semibold">{{ scannedData.pelanggan.nama_pelanggan }}</dd>
-                                </div>
-                                <div>
-                                    <dt class="text-sm font-medium text-gray-500">RT/RW</dt>
-                                    <dd class="mt-1 text-sm text-gray-900">RT {{ scannedData.pelanggan.rt }} / RW {{ scannedData.pelanggan.rw }}</dd>
-                                </div>
-                                <div>
-                                    <dt class="text-sm font-medium text-gray-500">Wilayah</dt>
-                                    <dd class="mt-1 text-sm text-gray-900">{{ scannedData.pelanggan.wilayah || '-' }}</dd>
-                                </div>
-                                <div>
-                                    <dt class="text-sm font-medium text-gray-500">Kategori</dt>
-                                    <dd class="mt-1 text-sm text-gray-900">{{ scannedData.pelanggan.kategori || '-' }}</dd>
-                                </div>
-                                <div>
-                                    <dt class="text-sm font-medium text-gray-500">Status</dt>
-                                    <dd class="mt-1">
-                                        <span :class="scannedData.pelanggan.status_aktif ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'" 
-                                              class="px-2 py-1 text-xs font-semibold rounded-full">
-                                            {{ scannedData.pelanggan.status_aktif ? 'Aktif' : 'Tidak Aktif' }}
-                                        </span>
-                                    </dd>
-                                </div>
-                            </dl>
-                        </div>
+                        <!-- Hasil Scan Pelanggan (1 kartu bersih, tidak berlapis-lapis di HP) -->
+                        <div v-if="scannedData" class="space-y-4">
+                            <div class="p-3 bg-emerald-50 border border-emerald-200 border-l-4 border-l-emerald-700 rounded-lg flex items-center gap-2.5">
+                                <svg class="h-5 w-5 text-emerald-700 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" />
+                                </svg>
+                                <span class="text-sm font-semibold text-emerald-900">Pelanggan ditemukan</span>
+                            </div>
 
-                        <!-- Last Meter Reading -->
-                        <div v-if="scannedData.tagihan_terbaru" class="bg-yellow-50 rounded-lg p-6 mb-6">
-                            <h3 class="text-lg font-semibold text-gray-900 mb-4">Meteran Terakhir</h3>
-                            <dl class="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                                <div>
-                                    <dt class="text-sm font-medium text-gray-500">Bulan</dt>
-                                    <dd class="mt-1 text-sm text-gray-900">{{ formatBulan(scannedData.tagihan_terbaru.bulan) }}</dd>
+                            <div class="rounded-lg border border-slate-200 bg-slate-50 p-4 space-y-4">
+                                <div class="flex items-start justify-between gap-3">
+                                    <div class="min-w-0">
+                                        <p class="text-xs font-mono font-semibold text-blue-700">{{ scannedData.pelanggan.id_pelanggan }}</p>
+                                        <h2 class="text-lg font-bold text-slate-900 break-words">{{ scannedData.pelanggan.nama_pelanggan }}</h2>
+                                        <p class="text-xs sm:text-sm text-slate-600 mt-0.5">
+                                            RT {{ scannedData.pelanggan.rt }} / RW {{ scannedData.pelanggan.rw }}
+                                            <span v-if="scannedData.pelanggan.wilayah"> &middot; {{ scannedData.pelanggan.wilayah }}</span>
+                                        </p>
+                                    </div>
+                                    <span
+                                        :class="scannedData.pelanggan.status_aktif ? 'bg-emerald-100 text-emerald-800 border-emerald-200' : 'bg-red-100 text-red-800 border-red-200'"
+                                        class="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-md border"
+                                    >
+                                        {{ scannedData.pelanggan.status_aktif ? 'Aktif' : 'Nonaktif' }}
+                                    </span>
                                 </div>
-                                <div>
-                                    <dt class="text-sm font-medium text-gray-500">Meteran Terakhir</dt>
-                                    <dd class="mt-1 text-lg text-gray-900 font-bold">{{ scannedData.tagihan_terbaru.meteran_sesudah }} m³</dd>
-                                </div>
-                                <div>
-                                    <dt class="text-sm font-medium text-gray-500">Pemakaian</dt>
-                                    <dd class="mt-1 text-sm text-gray-900">{{ scannedData.tagihan_terbaru.pemakaian_kubik }} m³</dd>
-                                </div>
-                            </dl>
-                        </div>
 
-                        <!-- Action Buttons -->
-                        <div class="flex gap-4">
-                            <button
-                                type="button"
-                                @click="goToInputMeteran"
-                                class="min-h-[44px] flex-1 px-6 py-3 bg-blue-600 text-white rounded-md hover:bg-blue-700 font-semibold"
-                            >
-                                Input Meteran
-                            </button>
-                            <button
-                                type="button"
-                                @click="resetScanner"
-                                class="min-h-[44px] px-6 py-3 bg-gray-200 text-gray-700 rounded-md hover:bg-gray-300"
-                            >
-                                Scan Ulang
-                            </button>
+                                <dl v-if="scannedData.tagihan_terbaru" class="pt-3 border-t border-slate-200 grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm">
+                                    <div>
+                                        <dt class="text-xs text-slate-600">Meteran Terakhir</dt>
+                                        <dd class="font-bold text-slate-900 tabular-nums mt-0.5">
+                                            {{ scannedData.tagihan_terbaru.meteran_sesudah }} m³
+                                        </dd>
+                                    </div>
+                                    <div>
+                                        <dt class="text-xs text-slate-600">Pemakaian Lalu</dt>
+                                        <dd class="font-semibold text-slate-800 tabular-nums mt-0.5">
+                                            {{ scannedData.tagihan_terbaru.pemakaian_kubik }} m³
+                                        </dd>
+                                    </div>
+                                    <div class="col-span-2 sm:col-span-1">
+                                        <dt class="text-xs text-slate-600">Periode Terakhir</dt>
+                                        <dd class="font-semibold text-slate-800 mt-0.5">
+                                            {{ formatBulan(scannedData.tagihan_terbaru.bulan) }}
+                                        </dd>
+                                    </div>
+                                </dl>
+                            </div>
+
+                            <div class="flex flex-col sm:flex-row gap-2.5">
+                                <button
+                                    type="button"
+                                    @click="goToInputMeteran"
+                                    class="min-h-[48px] flex-1 px-5 py-3 bg-blue-700 text-white rounded-lg hover:bg-blue-800 font-semibold text-sm transition"
+                                >
+                                    Lanjut Input & Scan Meteran
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="resetScanner"
+                                    class="min-h-[48px] px-5 py-3 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-100 font-semibold text-sm transition"
+                                >
+                                    Scan Ulang
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>
-            </div>
-
-            <!-- Info Card -->
-            <div class="bg-blue-50 border border-blue-200 rounded-lg p-4">
-                <div class="flex">
-                    <div class="flex-shrink-0">
-                        <svg class="h-5 w-5 text-blue-400" fill="currentColor" viewBox="0 0 20 20">
-                            <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clip-rule="evenodd"></path>
-                        </svg>
-                    </div>
-                    <div class="ml-3">
-                        <h3 class="text-sm font-medium text-blue-800">Cara Penggunaan</h3>
-                        <div class="mt-2 text-sm text-blue-700">
-                            <ol class="list-decimal list-inside space-y-1">
-                                <li>Arahkan kamera ke QR code pada kartu pelanggan</li>
-                                <li>Tunggu hingga QR code terdeteksi otomatis</li>
-                                <li>Periksa data pelanggan yang muncul</li>
-                                <li>Klik "Input Meteran" untuk melanjutkan</li>
-                            </ol>
-                        </div>
-                    </div>
-                </div>
-            </div>
             </div>
         </div>
     </AppLayout>
@@ -890,21 +773,3 @@ const formatBulan = (bulan) => {
         : date.toLocaleDateString('id-ID', { year: 'numeric', month: 'long' });
 };
 </script>
-
-<style scoped>
-@keyframes scan {
-    0% {
-        transform: translateY(0);
-    }
-    50% {
-        transform: translateY(100%);
-    }
-    100% {
-        transform: translateY(0);
-    }
-}
-
-.animate-scan {
-    animation: scan 2s ease-in-out infinite;
-}
-</style>
