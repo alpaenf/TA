@@ -302,32 +302,32 @@
                             </div>
 
                         <!-- Biaya Ops. Lapangan -->
-                        <div class="bg-teal-50 rounded-xl p-4 sm:p-5 border border-teal-100 cursor-pointer hover:bg-teal-100 transition" @click="openModalOperasional" title="Klik untuk update">
+                        <button type="button" class="text-left bg-teal-50 rounded-xl p-4 sm:p-5 border border-teal-200 hover:bg-teal-100 transition" @click="openModalOperasional" title="Klik untuk update">
                              <h4 class="text-xs sm:text-sm font-semibold text-teal-900 mb-2">Biaya Ops. Lapangan</h4>
                              <p class="text-xl sm:text-2xl font-bold text-teal-800">{{ formatRupiah(detail.biayaOpsLapangan) }}</p>
-                             <p class="text-xs text-teal-600 mt-1">Operasional lapangan (Klik untuk edit)</p>
-                        </div>
+                             <p class="text-xs text-teal-800 mt-1">Operasional lapangan (Klik untuk edit)</p>
+                        </button>
 
                         <!-- Biaya PAD Desa (Hidden for Penarik) -->
-                        <div v-if="$page.props.auth.user.role !== 'penarik'" class="bg-yellow-50 rounded-xl p-4 sm:p-5 border border-yellow-100 cursor-pointer hover:bg-yellow-100 transition" @click="openModalOperasional" title="Klik untuk update">
-                             <h4 class="text-xs sm:text-sm font-semibold text-yellow-900 mb-2">Biaya PAD Desa</h4>
-                             <p class="text-xl sm:text-2xl font-bold text-yellow-800">{{ formatRupiah(detail.biayaPadDesa) }}</p>
-                             <p class="text-xs text-yellow-600 mt-1">Pendapatan Asli Desa (Klik untuk edit)</p>
-                        </div>
+                        <button type="button" v-if="$page.props.auth.user.role !== 'penarik'" class="text-left bg-amber-50 rounded-xl p-4 sm:p-5 border border-amber-200 hover:bg-amber-100 transition" @click="openModalOperasional" title="Klik untuk update">
+                             <h4 class="text-xs sm:text-sm font-semibold text-amber-900 mb-2">Biaya PAD Desa</h4>
+                             <p class="text-xl sm:text-2xl font-bold text-amber-900">{{ formatRupiah(detail.biayaPadDesa) }}</p>
+                             <p class="text-xs text-amber-800 mt-1">Pendapatan Asli Desa (Klik untuk edit)</p>
+                        </button>
 
                         <!-- Biaya Lain-lain (Hidden for Penarik) -->
-                        <div v-if="$page.props.auth.user.role !== 'penarik'" class="bg-pink-50 rounded-xl p-4 sm:p-5 border border-pink-100 cursor-pointer hover:bg-pink-100 transition" @click="openModalOperasional" title="Klik untuk update">
-                             <h4 class="text-xs sm:text-sm font-semibold text-pink-900 mb-2">Biaya Lain-lain</h4>
-                             <p class="text-xl sm:text-2xl font-bold text-pink-800">{{ formatRupiah(detail.biayaLainLain) }}</p>
-                             <p class="text-xs text-pink-600 mt-1">Biaya lain-lain (Klik untuk edit)</p>
-                        </div>
+                        <button type="button" v-if="$page.props.auth.user.role !== 'penarik'" class="text-left bg-gray-50 rounded-xl p-4 sm:p-5 border border-gray-200 hover:bg-gray-100 transition" @click="openModalOperasional" title="Klik untuk update">
+                             <h4 class="text-xs sm:text-sm font-semibold text-gray-900 mb-2">Biaya Lain-lain</h4>
+                             <p class="text-xl sm:text-2xl font-bold text-gray-800">{{ formatRupiah(detail.biayaLainLain) }}</p>
+                             <p class="text-xs text-gray-600 mt-1">Biaya lain-lain (Klik untuk edit)</p>
+                        </button>
 
                         <!-- Biaya CSR (Hidden for Penarik) -->
-                        <div v-if="$page.props.auth.user.role !== 'penarik'" class="bg-purple-50 rounded-xl p-4 sm:p-5 border border-purple-100 cursor-pointer hover:bg-purple-100 transition" @click="openModalOperasional" title="Klik untuk update">
-                             <h4 class="text-xs sm:text-sm font-semibold text-purple-900 mb-2">Biaya CSR</h4>
-                             <p class="text-xl sm:text-2xl font-bold text-purple-800">{{ formatRupiah(detail.biayaCSR || 0) }}</p>
-                             <p class="text-xs text-purple-600 mt-1">Corporate Social  Responsibility (Klik untuk edit)</p>
-                        </div>
+                        <button type="button" v-if="$page.props.auth.user.role !== 'penarik'" class="text-left bg-blue-50 rounded-xl p-4 sm:p-5 border border-blue-200 hover:bg-blue-100 transition" @click="openModalOperasional" title="Klik untuk update">
+                             <h4 class="text-xs sm:text-sm font-semibold text-blue-900 mb-2">Biaya CSR</h4>
+                             <p class="text-xl sm:text-2xl font-bold text-blue-800">{{ formatRupiah(detail.biayaCSR || 0) }}</p>
+                             <p class="text-xs text-blue-700 mt-1">Corporate Social Responsibility (Klik untuk edit)</p>
+                        </button>
 
                         <!-- Total Semua Biaya (Hidden for Penarik) -->
                         <div v-if="$page.props.auth.user.role !== 'penarik'" class="bg-red-50 rounded-xl p-4 sm:p-5 border border-red-100">

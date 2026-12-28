@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -11,11 +12,12 @@ class OCRController extends Controller
     /**
      * Endpoint utama untuk pembacaan angka meteran air via OCR.
      *
-     * Strategi fallback:
-     *   1. Google Gemini Vision (gemini-3.5-flash-lite -> gemini-3.8-flash)
-     *   2. Groq Vision (qwen/qwen3.8-27b)
-     *   3. Python AI Engine (OpenCV + EasyOCR) jika berjalan di server/lokal
-     *   4. Frontend fallback ke Tesseract.js / input manual
+     * Optimasi hemat kuota & kecepatan:
+     *   - Cache hasil berdasarkan hash gambar (scan ulang foto sama = 0 token)
+     *   - Prompt ringkas (~55 token) + maxOutputTokens secukupnya
+     *   - Cooldown otomatis saat HTTP 429 (tidak buang waktu/kuota ke model yang baru limit)
+     *   - Mendukung multi-API-key dipisah koma di .env (key1,key2) untuk rotasi otomatis saat 429
+     *   - Skip Python AI Engine jika AI_ENGINE_URL kosong (ideal di cPanel)
      */
     public function readMeter(Request $request)
     {
@@ -40,138 +42,106 @@ class OCRController extends Controller
             ], 400);
         }
 
-        $geminiKey = config('services.ocr.gemini_api_key');
+        // Cek cache berdasarkan hash gambar (hemat token saat klik scan ulang)
+        $cacheKey = 'ocr_meter:' . hash('sha256', $imageData);
+        $cacheTtl = max(60, (int) config('services.ocr.cache_ttl_seconds', 3600));
+        if (!$request->boolean('force_refresh')) {
+            $cached = $this->cacheGet($cacheKey);
+            if (is_array($cached) && !empty($cached['success'])) {
+                $cached['cached'] = true;
+                return response()->json($cached);
+            }
+        }
+
+        $geminiKeys = $this->parseApiKeys((string) config('services.ocr.gemini_api_key', ''));
         $geminiModels = array_values(array_unique(array_filter(config('services.ocr.gemini_models', [
             'gemini-3.5-flash-lite',
             'gemini-3.8-flash',
         ]))));
         $geminiPrimary = array_shift($geminiModels);
         $geminiSlowFallbacks = $geminiModels;
-        $groqKey = config('services.ocr.groq_api_key');
+
+        $groqKeys = $this->parseApiKeys((string) config('services.ocr.groq_api_key', ''));
         $groqModels = array_values(array_unique(array_filter(config('services.ocr.groq_models', [
             'qwen/qwen3.8-27b',
         ]))));
 
-        $prompt = "Sistem OCR pengenal angka meteran air (LXSG, Amico, Onda, Linflow, Itron, Sensus, Digital, dll).\n\n"
-            . "TUGAS:\n"
-            . "Temukan kotak counter odometer (deretan angka utama) di meteran air.\n"
-            . "Baca SELURUH digit angka pada kotak counter tersebut dari kiri ke kanan secara utuh.\n\n"
-            . "ATURAN PENTING:\n"
-            . "1. Tipe 6 digit (5 hitam + 1 merah di paling kanan): JANGAN buang digit merah. Gabungkan semua 6 digit menjadi satu bilangan bulat tanpa koma (contoh [0][0][0][0][5][1] -> 51, [0][0][1][2][8][4] -> 1284).\n"
-            . "2. Tipe 5 digit hitam murni: gabungkan semua 5 digit (contoh [0][0][1][2][8] -> 128).\n"
-            . "3. Tipe digital/LCD: tulis deretan angka utama pada layar.\n"
-            . "4. Abaikan nomor seri pabrik, merek meteran, tulisan m3, dan jarum bulat kecil.\n\n"
-            . "FORMAT OUTPUT:\n"
-            . "Keluarkan hanya JSON tanpa markdown: {\"value\": 1284}\n"
-            . "Jika tidak terdeteksi angka: {\"value\": null}";
+        // Prompt ringkas & tegas (hemat token input ~65% vs prompt panjang)
+        $prompt = "Baca semua digit kotak odometer meteran air dari kiri ke kanan sebagai 1 bilangan bulat. "
+            . "Jika ada digit merah di paling kanan, JANGAN dibuang, gabungkan utuh (contoh 00128+4 merah -> 1284). "
+            . "Abaikan nomor seri, merek, m3, jarum kecil. "
+            . "Balas HANYA JSON: {\"value\":1284} atau {\"value\":null}.";
 
         $errors = [];
 
         // ── STRATEGI 1: Gemini Flash-Lite (tercepat ~2 detik) ────────────────
-        if ($geminiKey && $geminiPrimary) {
-            $result = $this->tryGeminiVision($geminiKey, $geminiPrimary, $prompt, $mimeType, $imageData, $errors, 8);
-            if ($result !== null) {
-                return response()->json($result);
-            }
-        }
-
-        // ── STRATEGI 2: Groq Vision (qwen/qwen3.8-27b, cepat ~3 detik) ───────
-        if ($groqKey) {
-            foreach ($groqModels as $groqModel) {
-                try {
-                    $resp = Http::timeout(8)
-                        ->withHeaders([
-                            'Authorization' => 'Bearer ' . $groqKey,
-                            'Content-Type' => 'application/json',
-                        ])
-                        ->post('https://api.groq.com/openai/v1/chat/completions', [
-                            'model' => $groqModel,
-                            'messages' => [
-                                [
-                                    'role' => 'user',
-                                    'content' => [
-                                        ['type' => 'text', 'text' => $prompt],
-                                        [
-                                            'type' => 'image_url',
-                                            'image_url' => ['url' => "data:{$mimeType};base64,{$imageData}"],
-                                        ],
-                                    ],
-                                ],
-                            ],
-                            'temperature' => 0,
-                            'max_tokens' => 256,
-                            'response_format' => ['type' => 'json_object'],
-                        ]);
-
-                    if ($resp->successful()) {
-                        $rawText = trim((string) ($resp->json('choices.0.message.content') ?? ''));
-                        Log::info('[OCR] Groq Vision Output', ['model' => $groqModel, 'raw' => $rawText]);
-
-                        $value = $this->parseMeterValue($rawText);
-                        if ($value !== null) {
-                            return response()->json([
-                                'success' => true,
-                                'value' => $value,
-                                'raw' => $rawText,
-                                'confidence' => 97,
-                                'engine' => $groqModel,
-                            ]);
-                        }
-                        $errors[] = "{$groqModel}: respons kosong/tidak terbaca";
-                    } else {
-                        $status = $resp->status();
-                        Log::warning("Groq Vision ({$groqModel}) HTTP error: {$status} - " . $resp->body());
-                        $errors[] = "{$groqModel}: HTTP {$status}";
-                    }
-                } catch (\Throwable $e) {
-                    Log::warning("Groq Vision ({$groqModel}) Exception: " . $e->getMessage());
-                    $errors[] = "{$groqModel}: timeout/error";
-                }
-            }
-        }
-
-        // ── STRATEGI 3: Gemini fallback lebih berat (mis. gemini-3.8-flash) ──
-        if ($geminiKey && !empty($geminiSlowFallbacks)) {
-            foreach ($geminiSlowFallbacks as $fallbackModel) {
-                $result = $this->tryGeminiVision($geminiKey, $fallbackModel, $prompt, $mimeType, $imageData, $errors, 15);
+        if (!empty($geminiKeys) && $geminiPrimary) {
+            foreach ($geminiKeys as $idx => $geminiKey) {
+                $result = $this->tryGeminiVision($geminiKey, $idx, $geminiPrimary, $prompt, $mimeType, $imageData, $errors, 8);
                 if ($result !== null) {
+                    $this->cachePut($cacheKey, $result, $cacheTtl);
                     return response()->json($result);
                 }
             }
         }
 
-        // ── STRATEGI 4: Python AI Engine (OpenCV + EasyOCR) ──────────────────
-        $aiEngineUrl = rtrim((string) config('services.ocr.ai_engine_url', 'http://127.0.0.1:8001'), '/');
-
-        try {
-            $aiResp = Http::timeout(8)->post("{$aiEngineUrl}/predict/ocr", [
-                'image' => $rawImage,
-            ]);
-
-            if ($aiResp->successful() && $aiResp->json('success')) {
-                $value = $aiResp->json('value');
-                $confidence = $aiResp->json('confidence', 0);
-                $raw = $aiResp->json('raw', '');
-                $engine = $aiResp->json('engine', 'easyocr+opencv');
-
-                Log::info('[OCR] Python AI Engine berhasil', [
-                    'value' => $value,
-                    'confidence' => $confidence,
-                    'engine' => $engine,
-                ]);
-
-                return response()->json([
-                    'success' => true,
-                    'value' => $value,
-                    'confidence' => $confidence,
-                    'raw' => $raw,
-                    'engine' => $engine,
-                ]);
+        // ── STRATEGI 2: Groq Vision (qwen/qwen3.8-27b, cepat ~3 detik) ───────
+        if (!empty($groqKeys)) {
+            foreach ($groqModels as $groqModel) {
+                foreach ($groqKeys as $idx => $groqKey) {
+                    $result = $this->tryGroqVision($groqKey, $idx, $groqModel, $prompt, $mimeType, $imageData, $errors, 8);
+                    if ($result !== null) {
+                        $this->cachePut($cacheKey, $result, $cacheTtl);
+                        return response()->json($result);
+                    }
+                }
             }
+        }
 
-            Log::warning('[OCR] Python AI Engine response not successful', ['resp' => $aiResp->json()]);
-        } catch (\Throwable $e) {
-            Log::info('[OCR] Python AI Engine tidak merespon: ' . $e->getMessage());
+        // ── STRATEGI 3: Gemini fallback lebih berat (mis. gemini-3.8-flash) ──
+        if (!empty($geminiKeys) && !empty($geminiSlowFallbacks)) {
+            foreach ($geminiSlowFallbacks as $fallbackModel) {
+                foreach ($geminiKeys as $idx => $geminiKey) {
+                    $result = $this->tryGeminiVision($geminiKey, $idx, $fallbackModel, $prompt, $mimeType, $imageData, $errors, 15);
+                    if ($result !== null) {
+                        $this->cachePut($cacheKey, $result, $cacheTtl);
+                        return response()->json($result);
+                    }
+                }
+            }
+        }
+
+        // ── STRATEGI 4: Python AI Engine (hanya jika AI_ENGINE_URL diisi) ────
+        $aiEngineUrl = rtrim(trim((string) config('services.ocr.ai_engine_url', '')), '/');
+        if ($aiEngineUrl !== '') {
+            try {
+                $aiResp = Http::timeout(6)->post("{$aiEngineUrl}/predict/ocr", [
+                    'image' => $rawImage,
+                ]);
+
+                if ($aiResp->successful() && $aiResp->json('success')) {
+                    $result = [
+                        'success' => true,
+                        'value' => $aiResp->json('value'),
+                        'confidence' => $aiResp->json('confidence', 0),
+                        'raw' => $aiResp->json('raw', ''),
+                        'engine' => $aiResp->json('engine', 'easyocr+opencv'),
+                    ];
+
+                    Log::info('[OCR] Python AI Engine berhasil', [
+                        'value' => $result['value'],
+                        'confidence' => $result['confidence'],
+                        'engine' => $result['engine'],
+                    ]);
+
+                    $this->cachePut($cacheKey, $result, $cacheTtl);
+                    return response()->json($result);
+                }
+
+                Log::warning('[OCR] Python AI Engine response not successful', ['resp' => $aiResp->json()]);
+            } catch (\Throwable $e) {
+                Log::info('[OCR] Python AI Engine tidak merespon: ' . $e->getMessage());
+            }
         }
 
         Log::warning('[OCR] Semua engine backend gagal', ['errors' => $errors]);
@@ -184,10 +154,11 @@ class OCRController extends Controller
     }
 
     /**
-     * Panggil satu model Google Gemini Vision.
+     * Panggil satu model Google Gemini Vision dengan cooldown otomatis saat 429.
      */
     private function tryGeminiVision(
         string $geminiKey,
+        int $keyIndex,
         string $targetModel,
         string $prompt,
         string $mimeType,
@@ -195,10 +166,16 @@ class OCRController extends Controller
         array &$errors,
         int $timeoutSeconds = 10
     ): ?array {
+        $cooldownKey = "ocr_cooldown:gemini:{$targetModel}:{$keyIndex}";
+        if ($this->cacheHas($cooldownKey)) {
+            $errors[] = "{$targetModel}#{$keyIndex}: cooldown 429";
+            return null;
+        }
+
         try {
             $generationConfig = [
                 'temperature' => 0.0,
-                'maxOutputTokens' => 256,
+                'maxOutputTokens' => 128,
                 'responseMimeType' => 'application/json',
             ];
 
@@ -207,6 +184,7 @@ class OCRController extends Controller
                 $generationConfig['thinkingConfig'] = ['thinkingLevel' => 'MINIMAL'];
             } elseif (str_starts_with($targetModel, 'gemini-3.8-flash')) {
                 $generationConfig['thinkingConfig'] = ['thinkingLevel' => 'LOW'];
+                $generationConfig['maxOutputTokens'] = 256;
             }
 
             $resp = Http::timeout($timeoutSeconds)
@@ -245,6 +223,9 @@ class OCRController extends Controller
                 $errors[] = "{$targetModel}: respons kosong/tidak terbaca";
             } else {
                 $status = $resp->status();
+                if ($status === 429) {
+                    $this->cachePut($cooldownKey, true, 120);
+                }
                 Log::warning("Gemini ({$targetModel}) HTTP error: {$status} - " . $resp->body());
                 $errors[] = "{$targetModel}: HTTP {$status}";
             }
@@ -254,6 +235,123 @@ class OCRController extends Controller
         }
 
         return null;
+    }
+
+    /**
+     * Panggil satu model Groq Vision dengan cooldown otomatis saat 429.
+     */
+    private function tryGroqVision(
+        string $groqKey,
+        int $keyIndex,
+        string $groqModel,
+        string $prompt,
+        string $mimeType,
+        string $imageData,
+        array &$errors,
+        int $timeoutSeconds = 8
+    ): ?array {
+        $cooldownKey = "ocr_cooldown:groq:{$groqModel}:{$keyIndex}";
+        if ($this->cacheHas($cooldownKey)) {
+            $errors[] = "{$groqModel}#{$keyIndex}: cooldown 429";
+            return null;
+        }
+
+        try {
+            $resp = Http::timeout($timeoutSeconds)
+                ->withHeaders([
+                    'Authorization' => 'Bearer ' . $groqKey,
+                    'Content-Type' => 'application/json',
+                ])
+                ->post('https://api.groq.com/openai/v1/chat/completions', [
+                    'model' => $groqModel,
+                    'messages' => [
+                        [
+                            'role' => 'user',
+                            'content' => [
+                                ['type' => 'text', 'text' => $prompt],
+                                [
+                                    'type' => 'image_url',
+                                    'image_url' => ['url' => "data:{$mimeType};base64,{$imageData}"],
+                                ],
+                            ],
+                        ],
+                    ],
+                    'temperature' => 0,
+                    'max_tokens' => 128,
+                    'response_format' => ['type' => 'json_object'],
+                ]);
+
+            if ($resp->successful()) {
+                $rawText = trim((string) ($resp->json('choices.0.message.content') ?? ''));
+                Log::info('[OCR] Groq Vision Output', ['model' => $groqModel, 'raw' => $rawText]);
+
+                $value = $this->parseMeterValue($rawText);
+                if ($value !== null) {
+                    return [
+                        'success' => true,
+                        'value' => $value,
+                        'raw' => $rawText,
+                        'confidence' => 97,
+                        'engine' => $groqModel,
+                    ];
+                }
+                $errors[] = "{$groqModel}: respons kosong/tidak terbaca";
+            } else {
+                $status = $resp->status();
+                if ($status === 429) {
+                    $this->cachePut($cooldownKey, true, 120);
+                }
+                Log::warning("Groq Vision ({$groqModel}) HTTP error: {$status} - " . $resp->body());
+                $errors[] = "{$groqModel}: HTTP {$status}";
+            }
+        } catch (\Throwable $e) {
+            Log::warning("Groq Vision ({$groqModel}) Exception: " . $e->getMessage());
+            $errors[] = "{$groqModel}: timeout/error";
+        }
+
+        return null;
+    }
+
+    /**
+     * File-cache helper aman agar OCR tidak bergantung pada koneksi database cache.
+     */
+    private function cacheGet(string $key): mixed
+    {
+        try {
+            return Cache::store('file')->get($key);
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    private function cacheHas(string $key): bool
+    {
+        try {
+            return Cache::store('file')->has($key);
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
+    private function cachePut(string $key, mixed $value, int $ttlSeconds): void
+    {
+        try {
+            Cache::store('file')->put($key, $value, $ttlSeconds);
+        } catch (\Throwable $e) {
+            // Abaikan error tulis cache agar OCR tetap mengembalikan hasil
+        }
+    }
+
+    /**
+     * Pecah string API key tunggal atau multi-key (dipisah koma) menjadi array bersih.
+     */
+    private function parseApiKeys(string $rawKeys): array
+    {
+        if (trim($rawKeys) === '') {
+            return [];
+        }
+
+        return array_values(array_filter(array_map('trim', explode(',', $rawKeys))));
     }
 
     /**

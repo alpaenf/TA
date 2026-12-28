@@ -45,11 +45,13 @@ return [
         'groq_models' => [
             env('GROQ_VISION_MODEL', 'qwen/qwen3.8-27b'),
         ],
-        'ai_engine_url' => env('AI_ENGINE_URL', 'http://127.0.0.1:8001'),
+        'ai_engine_url' => env('AI_ENGINE_URL'),
+        'cache_ttl_seconds' => (int) env('OCR_CACHE_TTL', 3600),
     ],
 
     'anomaly' => [
-        'ai_engine_url' => env('AI_ENGINE_URL', 'http://127.0.0.1:8001'),
+        'ai_engine_url' => env('AI_ENGINE_URL'),
+        'use_llm_explanation' => filter_var(env('ANOMALY_USE_LLM', false), FILTER_VALIDATE_BOOLEAN),
         'groq_api_key' => env('GROQ_API_KEY'),
         'groq_text_model' => env('GROQ_TEXT_MODEL', 'qwen/qwen3.8-27b'),
         'gemini_api_key' => env('GOOGLE_VISION_API_KEY', env('OPENAI_API_KEY')),

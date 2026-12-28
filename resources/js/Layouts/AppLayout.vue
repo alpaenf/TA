@@ -15,10 +15,10 @@
                 }">
                     <div class="flex items-center">
                         <Link :href="$page.props.auth?.user ? '/dashboard' : '/'" class="flex items-center gap-3">
-                            <img src="/images/logo.png" alt="Logo KP-SPAMS" class="h-10 w-10 object-contain" />
+                            <img src="/images/logo.png" alt="Logo KP-SPAMS" width="40" height="40" class="h-10 w-10 object-contain" />
                             <div class="flex flex-col">
                                 <span class="text-xl font-semibold text-blue-800 leading-tight">KP-SPAMS</span>
-                                <span class="text-xs text-blue-600 font-medium">DAMAR WULAN</span>
+                                <span class="text-xs text-blue-700 font-medium">DAMAR WULAN</span>
                             </div>
                         </Link>
                         <div v-if="$page.props.auth?.user" class="hidden md:ml-10 md:flex md:space-x-8">
@@ -74,36 +74,44 @@
                             >
                                 Laporan
                             </Link>
-                            <!-- Admin Menu Dropdown -->
-                            <div v-if="isAdmin || isPengelola" class="relative group">
-                                <button 
+                            <!-- Admin Menu Dropdown (keyboard, click, & touch friendly) -->
+                            <div v-if="isAdmin || isPengelola" ref="adminDropdownRef" class="relative flex items-center">
+                                <button
+                                    type="button"
+                                    @click="adminDropdownOpen = !adminDropdownOpen"
+                                    :aria-expanded="adminDropdownOpen ? 'true' : 'false'"
+                                    aria-haspopup="menu"
                                     :class="{
-                                        'inline-flex items-center px-1 pt-1 text-sm font-medium border-b-2 transition-colors gap-1': true,
-                                        'border-blue-600 text-blue-700 font-semibold': isActive('/admin'),
-                                        'border-transparent text-gray-700 hover:text-blue-800 hover:border-gray-300': !isActive('/admin')
+                                        'inline-flex items-center px-1 pt-1 text-sm font-medium border-b-2 transition-colors gap-1 h-full': true,
+                                        'border-blue-600 text-blue-700 font-semibold': isActive('/admin') || adminDropdownOpen,
+                                        'border-transparent text-gray-700 hover:text-blue-800 hover:border-gray-300': !isActive('/admin') && !adminDropdownOpen
                                     }"
                                 >
                                     Admin
-                                    <svg class="w-4 h-4 transition-transform group-hover:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <svg :class="['w-4 h-4 transition-transform', adminDropdownOpen ? 'rotate-180' : '']" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
                                     </svg>
                                 </button>
                                 <!-- Dropdown Menu -->
-                                <div class="absolute left-0 mt-2 w-56 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50">
-                                    <div class="bg-white rounded-lg shadow-lg ring-1 ring-black ring-opacity-5 py-1">
-                                        <Link href="/admin/landing-page" class="block px-4 py-2 text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-800 transition">
+                                <div
+                                    v-if="adminDropdownOpen"
+                                    role="menu"
+                                    class="absolute left-0 top-full mt-1 w-56 z-50"
+                                >
+                                    <div class="bg-white rounded-lg shadow-lg border border-gray-200 py-1">
+                                        <Link href="/admin/landing-page" @click="adminDropdownOpen = false" role="menuitem" class="block px-4 py-2.5 text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-800 transition">
                                             Kelola Landing Page
                                         </Link>
-                                        <Link href="/admin/payment-settings" class="block px-4 py-2 text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-800 transition">
+                                        <Link href="/admin/payment-settings" @click="adminDropdownOpen = false" role="menuitem" class="block px-4 py-2.5 text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-800 transition">
                                             Pengaturan Pembayaran
                                         </Link>
-                                        <Link href="/admin/map-settings" class="block px-4 py-2 text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-800 transition">
+                                        <Link href="/admin/map-settings" @click="adminDropdownOpen = false" role="menuitem" class="block px-4 py-2.5 text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-800 transition">
                                             Pengaturan Peta
                                         </Link>
-                                        <Link href="/admin/gaji-penarik" class="block px-4 py-2 text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-800 transition">
+                                        <Link href="/admin/gaji-penarik" @click="adminDropdownOpen = false" role="menuitem" class="block px-4 py-2.5 text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-800 transition">
                                             Gaji Penarik
                                         </Link>
-                                        <Link href="/admin/pengelola" class="block px-4 py-2 text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-800 transition">
+                                        <Link href="/admin/pengelola" @click="adminDropdownOpen = false" role="menuitem" class="block px-4 py-2.5 text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-800 transition">
                                             Manajemen Pengelola
                                         </Link>
                                     </div>
@@ -128,8 +136,9 @@
                                 v-if="$page.props.auth?.user" 
                                 @click="mobileMenuOpen = !mobileMenuOpen" 
                                 type="button"
-                                class="p-3 rounded-md text-gray-700 hover:text-blue-800 hover:bg-gray-100 active:bg-gray-200 touch-manipulation"
-                                aria-label="Toggle menu"
+                                :aria-expanded="mobileMenuOpen ? 'true' : 'false'"
+                                class="min-w-[44px] min-h-[44px] p-3 rounded-md text-gray-700 hover:text-blue-800 hover:bg-gray-100 active:bg-gray-200 touch-manipulation"
+                                aria-label="Buka menu navigasi"
                             >
                                 <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path v-if="!mobileMenuOpen" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
@@ -171,20 +180,20 @@
                 leave-from-class="translate-x-0"
                 leave-to-class="translate-x-full"
             >
-                <div v-if="$page.props.auth?.user && mobileMenuOpen" class="fixed top-0 right-0 bottom-0 w-80 max-w-full bg-white shadow-xl z-[80] md:hidden overflow-y-auto">
+                <div v-if="$page.props.auth?.user && mobileMenuOpen" role="dialog" aria-modal="true" aria-label="Menu navigasi" class="fixed top-0 right-0 bottom-0 w-80 max-w-full bg-white shadow-xl z-[80] md:hidden overflow-y-auto">
                     <div class="flex items-center justify-between p-4 border-b border-gray-200">
                         <div class="flex items-center gap-2">
-                            <img src="/images/logo.png" alt="Logo" class="h-8 w-8" />
+                            <img src="/images/logo.png" alt="Logo KP-SPAMS" width="32" height="32" class="h-8 w-8 object-contain" />
                             <div>
                                 <div class="text-sm font-semibold text-blue-800">KP-SPAMS</div>
-                                <div class="text-xs text-blue-600">DAMAR WULAN</div>
+                                <div class="text-xs text-blue-700">DAMAR WULAN</div>
                             </div>
                         </div>
                         <button 
                             @click="mobileMenuOpen = false" 
                             type="button"
-                            class="p-3 rounded-md text-gray-400 hover:text-gray-500 hover:bg-gray-100 active:bg-gray-200 touch-manipulation"
-                            aria-label="Close menu"
+                            class="min-w-[44px] min-h-[44px] p-3 rounded-md text-gray-600 hover:text-gray-900 hover:bg-gray-100 active:bg-gray-200 touch-manipulation"
+                            aria-label="Tutup menu"
                         >
                             <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -247,7 +256,7 @@
                             
                             <!-- Admin Menu -->
                             <div v-if="isAdmin || isPengelola" class="border-t border-gray-200 my-4 pt-4">
-                                <div class="px-4 py-2 text-xs font-semibold text-gray-400 uppercase tracking-wider">
+                                <div class="px-4 py-2 text-xs font-semibold text-gray-600 uppercase tracking-wider">
                                     Admin
                                 </div>
                                 <Link href="/admin/landing-page" @click="mobileMenuOpen = false" class="flex items-center px-4 py-3 text-base font-medium text-gray-700 hover:bg-gray-50 rounded-lg transition">
@@ -305,13 +314,13 @@
 </template>
 
 <script setup>
-import { Link } from '@inertiajs/vue3';
-import { router, usePage } from '@inertiajs/vue3';
-import { computed, ref, onMounted, onUnmounted } from 'vue';
+import { Link, router, usePage } from '@inertiajs/vue3';
+import { computed, ref, watch, onMounted, onUnmounted } from 'vue';
 
 const page = usePage();
-const currentYear = computed(() => new Date().getFullYear());
 const mobileMenuOpen = ref(false);
+const adminDropdownOpen = ref(false);
+const adminDropdownRef = ref(null);
 const isScrolled = ref(false);
 
 const isAdmin = computed(() => page.props.auth?.user?.role === 'admin');
@@ -325,12 +334,30 @@ const handleScroll = () => {
     isScrolled.value = window.scrollY > 20;
 };
 
+const handleKeydown = (event) => {
+    if (event.key === 'Escape') {
+        mobileMenuOpen.value = false;
+        adminDropdownOpen.value = false;
+    }
+};
+
+const handleDocumentClick = (event) => {
+    if (adminDropdownRef.value && !adminDropdownRef.value.contains(event.target)) {
+        adminDropdownOpen.value = false;
+    }
+};
+
 onMounted(() => {
     window.addEventListener('scroll', handleScroll);
+    window.addEventListener('keydown', handleKeydown);
+    document.addEventListener('click', handleDocumentClick);
 });
 
 onUnmounted(() => {
     window.removeEventListener('scroll', handleScroll);
+    window.removeEventListener('keydown', handleKeydown);
+    document.removeEventListener('click', handleDocumentClick);
+    document.body.style.overflow = '';
 });
 
 const logout = () => {
@@ -339,31 +366,17 @@ const logout = () => {
 
 const handleLogout = () => {
     mobileMenuOpen.value = false;
-    // Small delay to allow menu animation to complete
     setTimeout(() => {
         logout();
     }, 100);
 };
 
-// Close mobile menu when route changes
 router.on('navigate', () => {
     mobileMenuOpen.value = false;
+    adminDropdownOpen.value = false;
 });
 
-// Prevent body scroll when mobile menu is open
-const updateBodyScroll = () => {
-    if (mobileMenuOpen.value) {
-        document.body.style.overflow = 'hidden';
-    } else {
-        document.body.style.overflow = '';
-    }
-};
-
-// Watch for mobile menu changes
-import { watch } from 'vue';
-watch(mobileMenuOpen, updateBodyScroll);
-
-onUnmounted(() => {
-    document.body.style.overflow = '';
+watch(mobileMenuOpen, (open) => {
+    document.body.style.overflow = open ? 'hidden' : '';
 });
 </script>

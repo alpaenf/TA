@@ -551,7 +551,7 @@
                                     Info Tunggakan
                                     <span class="ml-auto text-xs font-normal bg-amber-100 text-amber-700 border border-amber-300 px-2 py-0.5 rounded-full">Opsional</span>
                                 </h5>
-                                <p class="text-xs text-amber-700 mb-3">Pelanggan ini memiliki tunggakan dari bulan sebelumnya. Pembayaran tunggakan <strong>tidak wajib</strong> dilakukan sekarang — bisa dibayar kapan saja.</p>
+                                <p class="text-xs text-amber-800 mb-3">Pelanggan ini memiliki tunggakan dari bulan sebelumnya. Pembayaran tunggakan <strong>tidak wajib</strong> dilakukan sekarang, bisa dibayar kapan saja.</p>
                                 <div class="space-y-1 text-sm mb-3 bg-white rounded-lg border border-amber-200 p-3">
                                     <div v-for="item in listTunggakan" :key="item.id" class="flex justify-between py-1 border-b border-amber-100 last:border-0">
                                         <span class="text-amber-800">{{ formatBulan(item.bulan) }}</span>
@@ -568,7 +568,7 @@
                                 <div v-if="pembayaranForm.bayar_tunggakan && listTunggakan.length > 0" class="mt-2 pt-2 border-t border-amber-200">
                                     <label class="block text-sm font-medium text-amber-800 mb-1">
                                         Jumlah Tunggakan yang Dibayar (Rp)
-                                        <span class="text-amber-600 text-xs font-normal">— Bisa dicicil</span>
+                                        <span class="text-amber-700 text-xs font-normal">(Bisa dicicil)</span>
                                     </label>
                                     <input
                                         type="number"
@@ -917,28 +917,28 @@
                                                         <!-- Visualisasi Stand Meter -->
                                                         <div class="flex items-center gap-3 mb-3">
                                                             <div class="flex-1 text-center bg-white rounded-lg py-2 px-3 border border-slate-200 shadow-sm">
-                                                                <div class="text-xs text-gray-400 mb-0.5">Stand Awal</div>
+                                                                <div class="text-xs text-gray-600 mb-0.5">Stand Awal</div>
                                                                 <div class="text-xl font-bold text-gray-700 font-mono tracking-wider">
-                                                                    {{ item.meteran_sebelum !== null ? Number(item.meteran_sebelum).toFixed(1) : '—' }}
+                                                                    {{ item.meteran_sebelum !== null ? Number(item.meteran_sebelum).toFixed(1) : '-' }}
                                                                 </div>
                                                             </div>
                                                             <div class="flex flex-col items-center gap-1">
-                                                                <svg class="w-5 h-5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M13 7l5 5m0 0l-5 5m5-5H6"/></svg>
-                                                                <div class="text-xs font-bold text-blue-600 bg-blue-50 rounded-full px-2 py-0.5 border border-blue-200">
-                                                                    {{ item.jumlah_kubik ? '+' + Number(item.jumlah_kubik).toFixed(1) : '—' }}
+                                                                <svg class="w-5 h-5 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M13 7l5 5m0 0l-5 5m5-5H6"/></svg>
+                                                                <div class="text-xs font-bold text-blue-700 bg-blue-50 rounded-full px-2 py-0.5 border border-blue-200">
+                                                                    {{ item.jumlah_kubik ? '+' + Number(item.jumlah_kubik).toFixed(1) : '-' }}
                                                                 </div>
                                                             </div>
                                                             <div class="flex-1 text-center bg-white rounded-lg py-2 px-3 border border-slate-200 shadow-sm">
-                                                                <div class="text-xs text-gray-400 mb-0.5">Stand Akhir</div>
+                                                                <div class="text-xs text-gray-600 mb-0.5">Stand Akhir</div>
                                                                 <div class="text-xl font-bold text-gray-700 font-mono tracking-wider">
-                                                                    {{ item.meteran_sesudah !== null ? Number(item.meteran_sesudah).toFixed(1) : '—' }}
+                                                                    {{ item.meteran_sesudah !== null ? Number(item.meteran_sesudah).toFixed(1) : '-' }}
                                                                 </div>
                                                             </div>
                                                         </div>
                                                         <!-- Volume pemakaian -->
                                                         <div class="text-center py-1.5 bg-blue-50 rounded-lg border border-blue-100">
-                                                            <span class="text-xs text-blue-600 font-medium">Pemakaian bulan ini: </span>
-                                                            <span class="text-sm font-bold text-blue-800">{{ item.jumlah_kubik ? Number(item.jumlah_kubik).toFixed(1) + ' m³' : '—' }}</span>
+                                                            <span class="text-xs text-blue-700 font-medium">Pemakaian bulan ini: </span>
+                                                            <span class="text-sm font-bold text-blue-900">{{ item.jumlah_kubik ? Number(item.jumlah_kubik).toFixed(1) + ' m³' : '-' }}</span>
                                                         </div>
                                                     </div>
                                                     <!-- Waktu input sistem -->
@@ -977,8 +977,8 @@
                                                                 </div>
                                                                 <div class="text-xs text-gray-400 mt-0.5 pl-4">Iuran tetap bulanan</div>
                                                             </div>
-                                                            <div class="text-sm font-semibold" :class="item.abunemen ? 'text-gray-800' : 'text-gray-400'">
-                                                                {{ item.abunemen ? 'Rp ' + Number(item.abunemen_nominal || 0).toLocaleString('id-ID') : '— (Tidak)' }}
+                                                            <div class="text-sm font-semibold" :class="item.abunemen ? 'text-gray-800' : 'text-gray-600'">
+                                                                {{ item.abunemen ? 'Rp ' + Number(item.abunemen_nominal || 0).toLocaleString('id-ID') : 'Tidak' }}
                                                             </div>
                                                         </div>
                                                         <!-- Baris tunggakan (jika ada) -->

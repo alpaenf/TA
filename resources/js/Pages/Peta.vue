@@ -93,31 +93,37 @@
                             <span class="text-xs text-gray-500 bg-gray-100 px-3 py-1 rounded-full">{{ uniqueWilayah.length }} wilayah</span>
                         </div>
                         <div class="space-y-3 max-h-64 overflow-y-auto pr-2">
-                            <div v-for="wilayah in sortedWilayahDistribution" :key="wilayah.name" class="group hover:bg-gray-50 p-3 rounded-lg transition-colors cursor-pointer" @click="filterByWilayah(wilayah.name)">
+                            <button
+                                v-for="wilayah in sortedWilayahDistribution"
+                                :key="wilayah.name"
+                                type="button"
+                                class="w-full text-left group hover:bg-gray-50 p-3 rounded-lg transition-colors"
+                                @click="filterByWilayah(wilayah.name)"
+                            >
                                 <div class="flex items-center justify-between mb-2">
-                                    <span class="text-sm font-semibold text-gray-700 group-hover:text-blue-600 transition-colors">{{ wilayah.name || 'Tidak Diketahui' }}</span>
+                                    <span class="text-sm font-semibold text-gray-800 group-hover:text-blue-700 transition-colors">{{ wilayah.name || 'Tidak Diketahui' }}</span>
                                     <div class="flex items-center gap-3">
-                                        <span class="text-xs text-gray-500">{{ wilayah.count }}</span>
-                                        <span class="text-xs font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">{{ wilayah.percentage }}%</span>
+                                        <span class="text-xs text-gray-600">{{ wilayah.count }}</span>
+                                        <span class="text-xs font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full">{{ wilayah.percentage }}%</span>
                                     </div>
                                 </div>
                                 <div class="w-full bg-gray-200 rounded-full h-2.5 overflow-hidden">
                                     <div 
-                                        class="bg-gradient-to-r from-blue-500 to-purple-600 h-2.5 rounded-full transition-all duration-500 group-hover:from-blue-600 group-hover:to-purple-700" 
+                                        class="bg-blue-600 h-2.5 rounded-full transition-all duration-500 group-hover:bg-blue-700" 
                                         :style="{ width: wilayah.percentage + '%' }"
                                     ></div>
                                 </div>
-                                <div class="flex items-center gap-4 mt-2 text-xs text-gray-500">
+                                <div class="flex items-center gap-4 mt-2 text-xs text-gray-600">
                                     <span class="flex items-center gap-1">
-                                        <span class="w-2 h-2 bg-green-500 rounded-full"></span>
+                                        <span class="w-2 h-2 bg-green-600 rounded-full" aria-hidden="true"></span>
                                         {{ wilayah.aktif }} aktif
                                     </span>
                                     <span class="flex items-center gap-1">
-                                        <span class="w-2 h-2 bg-red-500 rounded-full"></span>
+                                        <span class="w-2 h-2 bg-red-600 rounded-full" aria-hidden="true"></span>
                                         {{ wilayah.nonaktif }} non-aktif
                                     </span>
                                 </div>
-                            </div>
+                            </button>
                             <div v-if="uniqueWilayah.length === 0" class="text-center py-8 text-gray-400">
                                 <svg class="w-12 h-12 mx-auto mb-3 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
@@ -284,7 +290,7 @@
                                             <span class="font-bold text-gray-900 bg-gray-100 px-2 py-0.5 rounded-full">{{ filteredPelanggan.length }}</span>
                                         </div>
                                         <div class="flex justify-between items-center text-sm">
-                                            <span class="text-green-700 flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span> Aktif</span>
+                                            <span class="text-green-700 flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-green-600" aria-hidden="true"></span> Aktif</span>
                                             <span class="font-bold text-green-700 bg-green-50 px-2 py-0.5 rounded-full">{{ filteredPelanggan.filter(p => p.status_aktif).length }}</span>
                                         </div>
                                         <div class="flex justify-between items-center text-sm">
@@ -408,8 +414,8 @@
                                 <!-- Status Badge -->
                                 <div class="flex justify-between items-center pb-3 border-b border-gray-100">
                                     <span class="text-sm text-gray-500 font-medium">Status Langganan</span>
-                                    <span v-if="selectedPelanggan.status_aktif" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-green-100 text-green-700 border border-green-200 shadow-sm">
-                                        <span class="w-1.5 h-1.5 bg-green-500 rounded-full mr-1.5 animate-pulse"></span>
+                                    <span v-if="selectedPelanggan.status_aktif" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-green-100 text-green-800 border border-green-200">
+                                        <span class="w-1.5 h-1.5 bg-green-600 rounded-full mr-1.5" aria-hidden="true"></span>
                                         Aktif
                                     </span>
                                     <span v-else class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-red-100 text-red-700 border border-red-200 shadow-sm">

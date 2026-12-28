@@ -24,13 +24,18 @@
       <!-- Tabs Navigation -->
       <div class="bg-white border-b border-gray-200 sticky top-0 z-30 shadow-sm">
         <div class="max-w-7xl mx-auto px-4">
-          <div class="flex overflow-x-auto" style="-ms-overflow-style:none;scrollbar-width:none;">
+          <div class="flex overflow-x-auto" role="tablist" aria-label="Menu kelola landing page" style="-ms-overflow-style:none;scrollbar-width:none;">
             <button
               v-for="tab in tabs"
               :key="tab.id"
+              type="button"
+              role="tab"
+              :aria-selected="activeTab === tab.id ? 'true' : 'false'"
+              :aria-label="tab.label"
+              :title="tab.label"
               @click="activeTab = tab.id"
               :class="{
-                'flex items-center justify-center gap-1.5 py-3 px-3 sm:py-4 sm:px-6 border-b-2 font-medium text-sm transition-all whitespace-nowrap': true,
+                'min-w-[44px] min-h-[44px] flex items-center justify-center gap-1.5 py-3 px-3 sm:py-4 sm:px-6 border-b-2 font-medium text-sm transition-all whitespace-nowrap': true,
                 'border-blue-600 text-blue-700 bg-blue-50': activeTab === tab.id,
                 'border-transparent text-gray-600 hover:text-gray-900 hover:bg-gray-50': activeTab !== tab.id,
               }"

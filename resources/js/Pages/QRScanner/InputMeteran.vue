@@ -555,9 +555,10 @@ const ocrError = ref('');
 const anomalyAnalysis = ref(null);
 const isAnalyzingAnomaly = ref(false);
 
-const MAX_SAFE_UPLOAD_BYTES = 180 * 1024;
+const MAX_SAFE_UPLOAD_BYTES = 160 * 1024;
 const MAX_DIMENSION = 960;
-const MIN_DIMENSION = 560;
+const MIN_DIMENSION = 520;
+const OCR_MAX_WIDTH = 640;
 
 const meteranSebelum = computed(() => {
     return meteranSebelumValue.value;
@@ -741,9 +742,37 @@ async function getBase64Image() {
     return null;
 }
 
-/**
- * Fallback OCR client-side dengan Tesseract.js (dipakai hanya jika server gagal).
- */
+async function getOcrBase64Image() {
+    const rawDataUrl = await getBase64Image();
+    if (!rawDataUrl) return null;
+
+    // Perkecil payload khusus pengiriman OCR (maks 640px lebar, JPEG 0.78)
+    // agar upload cepat di HP/jaringan lambat dan hemat token gambar Vision AI.
+    return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+            try {
+                let w = img.width;
+                let h = img.height;
+                if (w > OCR_MAX_WIDTH) {
+                    const scale = OCR_MAX_WIDTH / w;
+                    w = Math.round(w * scale);
+                    h = Math.max(80, Math.round(h * scale));
+                }
+                const canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0, w, h);
+                resolve(canvas.toDataURL('image/jpeg', 0.78));
+            } catch (e) {
+                resolve(rawDataUrl);
+            }
+        };
+        img.onerror = () => resolve(rawDataUrl);
+        img.src = rawDataUrl;
+    });
+}
 async function runTesseractFallback(imageSrc) {
     let worker = null;
     try {
@@ -799,7 +828,7 @@ async function runOCRScan() {
 
     let base64Data = null;
     try {
-        base64Data = await getBase64Image();
+        base64Data = await getOcrBase64Image();
 
         if (!base64Data) {
             throw new Error('Gagal mengonversi gambar ke format Base64');
@@ -899,13 +928,21 @@ async function runOCRScan() {
  * Validasi Real-time Anomali AI berdasarkan histori pemakaian
  */
 let anomalyDebounceTimer = null;
+let lastCheckedReadingKey = null;
 
 async function checkAnomalyRealtime() {
     const val = parseFloat(form.value.meteran_sesudah);
     if (isNaN(val) || form.value.meteran_sesudah === '' || form.value.meteran_sesudah === null) {
         anomalyAnalysis.value = null;
+        lastCheckedReadingKey = null;
         return;
     }
+
+    const readingKey = `${props.pelanggan.id}:${meteranSebelum.value}:${val}`;
+    if (readingKey === lastCheckedReadingKey) {
+        return;
+    }
+    lastCheckedReadingKey = readingKey;
 
     isAnalyzingAnomaly.value = true;
     try {
@@ -920,6 +957,7 @@ async function checkAnomalyRealtime() {
         }
     } catch (err) {
         console.error('Error checking anomaly:', err);
+        lastCheckedReadingKey = null;
     } finally {
         isAnalyzingAnomaly.value = false;
     }
@@ -927,7 +965,7 @@ async function checkAnomalyRealtime() {
 
 watch(() => form.value.meteran_sesudah, () => {
     clearTimeout(anomalyDebounceTimer);
-    anomalyDebounceTimer = setTimeout(checkAnomalyRealtime, 400);
+    anomalyDebounceTimer = setTimeout(checkAnomalyRealtime, 650);
 });
 
 async function submitForm() {

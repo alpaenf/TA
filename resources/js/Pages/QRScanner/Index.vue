@@ -107,10 +107,10 @@
                                     <details class="text-xs text-blue-700 mt-2">
                                         <summary class="cursor-pointer font-semibold hover:text-blue-900">Cara Reset Izin Kamera (klik untuk lihat)</summary>
                                         <ul class="mt-2 space-y-1 ml-4 list-disc">
-                                            <li><strong>Chrome:</strong> Klik ikon 🔒 atau 🎥 di sebelah kiri URL → Kamera → Izinkan → Refresh (F5)</li>
-                                            <li><strong>Mobile Chrome:</strong> Menu ⋮ → Info Situs → Izin → Kamera → Izinkan → Refresh</li>
-                                            <li><strong>Firefox:</strong> Klik ikon 🛡️ di address bar → Hapus izin → Refresh</li>
-                                            <li><strong>Safari:</strong> Settings → Safari → Camera → Allow</li>
+                                            <li><strong>Chrome:</strong> Klik ikon kunci/kamera di sebelah kiri URL, pilih Kamera, Izinkan, lalu Refresh (F5)</li>
+                                            <li><strong>Mobile Chrome:</strong> Menu tiga titik, Info Situs, Izin, Kamera, Izinkan, lalu Refresh</li>
+                                            <li><strong>Firefox:</strong> Klik ikon izin di address bar, hapus blokir kamera, lalu Refresh</li>
+                                            <li><strong>Safari:</strong> Settings, Safari, Camera, Allow</li>
                                         </ul>
                                     </details>
                                 </div>
@@ -447,8 +447,7 @@ const requestCameraPermission = async () => {
             
             if (permissionStatus.state === 'denied') {
                 // Permission is permanently blocked
-                cameraError.value = 'Izin kamera DIBLOKIR oleh browser. Klik detail di bawah untuk cara membuka blokir, atau gunakan Upload Foto.';
-                alert('⚠️ Izin Kamera Diblokir!\\n\\nAnda pernah memblokir akses kamera untuk situs ini.\\n\\nUntuk mengaktifkan:\\n1. Klik ikon kunci (🔒) di sebelah kiri URL\\n2. Cari setting \"Kamera\"\\n3. Ubah ke \"Izinkan\"\\n4. Refresh halaman (F5)\\n\\nATAU gunakan opsi \"Upload Foto\" untuk scan tanpa kamera.');
+                cameraError.value = 'Izin kamera diblokir oleh browser. Klik detail di bawah untuk cara membuka blokir, atau gunakan Upload Foto.';
                 return;
             } else if (permissionStatus.state === 'granted') {
                 console.log('[QR Scanner] Permission already granted, starting camera...');
