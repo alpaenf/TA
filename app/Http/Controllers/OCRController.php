@@ -42,8 +42,9 @@ class OCRController extends Controller
             ], 400);
         }
 
-        // Cek cache berdasarkan hash gambar (hemat token saat klik scan ulang)
-        $cacheKey = 'ocr_meter:' . hash('sha256', $imageData);
+        // Cek cache berdasarkan hash gambar + mode digit merah (hemat token saat klik scan ulang)
+        $includeRed = (bool) config('services.ocr.include_red_digits', true);
+        $cacheKey = 'ocr_meter_v2:' . ($includeRed ? 'all:' : 'blk:') . hash('sha256', $imageData);
         $cacheTtl = max(60, (int) config('services.ocr.cache_ttl_seconds', 3600));
         if (!$request->boolean('force_refresh')) {
             $cached = $this->cacheGet($cacheKey);
@@ -66,11 +67,12 @@ class OCRController extends Controller
             'qwen/qwen3.8-27b',
         ]))));
 
-        // Prompt ringkas & tegas (hemat token input ~65% vs prompt panjang)
-        $prompt = "Baca semua digit kotak odometer meteran air dari kiri ke kanan sebagai 1 bilangan bulat. "
-            . "Jika ada digit merah di paling kanan, JANGAN dibuang, gabungkan utuh (contoh 00128+4 merah -> 1284). "
-            . "Abaikan nomor seri, merek, m3, jarum kecil. "
-            . "Balas HANYA JSON: {\"value\":1284} atau {\"value\":null}.";
+        // Prompt terstruktur per-kotak (black + red + digits) agar Vision AI tidak
+        // menggandakan digit berulang (mis. 00220 -> 2220) atau membaca m2/m3 di luar kotak.
+        $prompt = "Baca setiap kotak digit pada jendela counter odometer meteran air satu per satu dari kiri ke kanan (pertahankan angka 0 di depan). "
+            . "Pisahkan digit hitam (black) dan digit merah (red) yang ada di dalam kotak counter, lalu gabungkan utuh di field digits. "
+            . "ABAIKAN tulisan di luar kotak seperti m3, m2, nomor seri, merek, dan jarum bulat. "
+            . "Balas HANYA JSON: {\"black\":\"0014\",\"red\":\"7\",\"digits\":\"00147\"} atau {\"digits\":null}.";
 
         $errors = [];
 
@@ -210,11 +212,14 @@ class OCRController extends Controller
                 $rawText = $this->extractGeminiText($parts);
                 Log::info("[OCR] Gemini ({$targetModel}) JSON Output", ['raw' => $rawText]);
 
-                $value = $this->parseMeterValue($rawText);
-                if ($value !== null) {
+                $parsed = $this->parseMeterPayload($rawText);
+                if ($parsed !== null) {
                     return [
                         'success' => true,
-                        'value' => $value,
+                        'value' => $parsed['value'],
+                        'raw_digits' => $parsed['digits'],
+                        'black_digits' => $parsed['black'],
+                        'red_digits' => $parsed['red'],
                         'raw' => $rawText,
                         'confidence' => 98,
                         'engine' => $targetModel,
@@ -225,6 +230,8 @@ class OCRController extends Controller
                 $status = $resp->status();
                 if ($status === 429) {
                     $this->cachePut($cooldownKey, true, 120);
+                } elseif ($status === 503) {
+                    $this->cachePut($cooldownKey, true, 30);
                 }
                 Log::warning("Gemini ({$targetModel}) HTTP error: {$status} - " . $resp->body());
                 $errors[] = "{$targetModel}: HTTP {$status}";
@@ -285,11 +292,14 @@ class OCRController extends Controller
                 $rawText = trim((string) ($resp->json('choices.0.message.content') ?? ''));
                 Log::info('[OCR] Groq Vision Output', ['model' => $groqModel, 'raw' => $rawText]);
 
-                $value = $this->parseMeterValue($rawText);
-                if ($value !== null) {
+                $parsed = $this->parseMeterPayload($rawText);
+                if ($parsed !== null) {
                     return [
                         'success' => true,
-                        'value' => $value,
+                        'value' => $parsed['value'],
+                        'raw_digits' => $parsed['digits'],
+                        'black_digits' => $parsed['black'],
+                        'red_digits' => $parsed['red'],
                         'raw' => $rawText,
                         'confidence' => 97,
                         'engine' => $groqModel,
@@ -370,6 +380,89 @@ class OCRController extends Controller
         }
 
         return trim(implode("\n", $texts));
+    }
+
+    /**
+     * Parse payload JSON terstruktur {"black":"002","red":"20","digits":"00220"}
+     * atau format legacy {"value": 220}, sekaligus cross-check agar tidak ada digit ganda.
+     */
+    private function parseMeterPayload(string $rawText): ?array
+    {
+        if ($rawText === '') {
+            return null;
+        }
+
+        $includeRed = (bool) config('services.ocr.include_red_digits', true);
+        $clean = trim(preg_replace('/^```(?:json)?\s*|\s*```$/i', '', $rawText));
+        $json = json_decode($clean, true);
+
+        if (is_array($json)) {
+            $black = isset($json['black']) && $json['black'] !== null
+                ? preg_replace('/[^\d]/', '', (string) $json['black'])
+                : '';
+            $red = isset($json['red']) && $json['red'] !== null
+                ? preg_replace('/[^\d]/', '', (string) $json['red'])
+                : '';
+            $digits = isset($json['digits']) && $json['digits'] !== null
+                ? preg_replace('/[^\d]/', '', (string) $json['digits'])
+                : '';
+
+            // Utamakan hasil penggabungan kotak black + red (lebih tahan salah hitung digit berulang)
+            $combined = $black . $red;
+            if ($combined !== '' && strlen($combined) <= 7) {
+                $selected = $includeRed ? $combined : ($black !== '' ? $black : $combined);
+                $val = (int) $selected;
+                if ($val >= 0 && $val <= 999999) {
+                    return [
+                        'value' => $val,
+                        'digits' => $combined,
+                        'black' => $black,
+                        'red' => $red,
+                    ];
+                }
+            }
+
+            if ($digits !== '' && strlen($digits) <= 7) {
+                $val = (int) $digits;
+                if ($val >= 0 && $val <= 999999) {
+                    return [
+                        'value' => $val,
+                        'digits' => $digits,
+                        'black' => $black,
+                        'red' => $red,
+                    ];
+                }
+            }
+
+            if (array_key_exists('value', $json) && $json['value'] !== null && $json['value'] !== '') {
+                $valDigits = preg_replace('/[^\d]/', '', (string) $json['value']);
+                if ($valDigits !== '' && strlen($valDigits) <= 6) {
+                    $val = (int) $valDigits;
+                    if ($val >= 0 && $val <= 999999) {
+                        return [
+                            'value' => $val,
+                            'digits' => $valDigits,
+                            'black' => '',
+                            'red' => '',
+                        ];
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        $val = $this->parseMeterValue($clean);
+        if ($val === null) {
+            return null;
+        }
+
+        return [
+            'value' => $val,
+            'digits' => (string) $val,
+            'black' => '',
+            'red' => '',
+        ];
     }
 
     /**

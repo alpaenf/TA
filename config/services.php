@@ -47,6 +47,7 @@ return [
         ],
         'ai_engine_url' => env('AI_ENGINE_URL'),
         'cache_ttl_seconds' => (int) env('OCR_CACHE_TTL', 3600),
+        'include_red_digits' => filter_var(env('OCR_INCLUDE_RED_DIGITS', true), FILTER_VALIDATE_BOOLEAN),
     ],
 
     'anomaly' => [
