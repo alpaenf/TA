@@ -22,11 +22,22 @@
 # Hentikan eksekusi jika terjadi error kritis di luar blok penanganan
 set -e
 
+MAINTENANCE_ACTIVE=false
+cleanup_on_exit() {
+    local code=$?
+    if [ $code -ne 0 ] && [ "$MAINTENANCE_ACTIVE" = true ]; then
+        echo ""
+        echo "❌ Deploy terhenti (exit $code). Mengembalikan website agar tetap online..."
+        $PHP_BIN artisan up >/dev/null 2>&1 || true
+    fi
+}
+trap cleanup_on_exit EXIT
+
 # ------------------------------------------------------------------------------
 # 1. Konfigurasi Path, Repository & Environment
 # ------------------------------------------------------------------------------
-# Repository GitHub Resmi
-REPO_URL="https://github.com/alpaenf/TA.git"
+# Repository GitHub Resmi (bisa di-override lewat env REPO_URL)
+REPO_URL="${REPO_URL:-https://github.com/alpaenf/TA.git}"
 BRANCH="${BRANCH:-main}"
 
 # Path direktori Laravel utama di cPanel / Server (otomatis folder aktif saat ini)
@@ -112,40 +123,66 @@ if $PHP_BIN artisan --version >/dev/null 2>&1; then
     else
         $PHP_BIN artisan down --render="errors::503" || true
     fi
+    MAINTENANCE_ACTIVE=true
 fi
 
 # ------------------------------------------------------------------------------
 # 4. Tarik Pembaruan dari Git
 # ------------------------------------------------------------------------------
 echo "📥 [3/8] Mengambil kode terbaru dari Git ($REPO_URL)..."
-if [ -d ".git" ]; then
-    # Pastikan remote origin mengarah ke repository yang sesuai
-    git remote set-url origin "$REPO_URL" 2>/dev/null || true
-    git fetch origin "$BRANCH" 2>/dev/null || true
-    # Simpan perubahan lokal jika ada agar tidak menggagalkan pull
-    git stash 2>/dev/null || true
-    if ! git pull origin "$BRANCH"; then
-        echo "   ⚠️ Terjadi konflik lokal, menyinkronkan paksa ke origin/$BRANCH..."
-        git reset --hard "origin/$BRANCH" || true
-    fi
-else
+if [ ! -d ".git" ]; then
     echo "   ℹ️ Inisialisasi Git remote ke $REPO_URL..."
     git init
-    git remote add origin "$REPO_URL" 2>/dev/null || true
-    git fetch origin "$BRANCH" 2>/dev/null || true
-    git pull origin "$BRANCH" 2>/dev/null || true
 fi
+
+if ! git remote get-url origin >/dev/null 2>&1; then
+    git remote add origin "$REPO_URL"
+fi
+ACTIVE_REMOTE="$(git remote get-url origin)"
+echo "   🔗 Remote origin: ${ACTIVE_REMOTE//:*@/:***@}"
+
+if ! git fetch origin "$BRANCH"; then
+    echo "   ❌ GAGAL menjalankan 'git fetch origin $BRANCH'!"
+    echo "   ℹ️ Jika repository GitHub bersifat PRIVATE, jalankan dengan token atau SSH:"
+    echo "      git remote set-url origin https://<GITHUB_TOKEN>@github.com/alpaenf/TA.git"
+    exit 1
+fi
+
+if git rev-parse --verify HEAD >/dev/null 2>&1; then
+    OLD_COMMIT="$(git rev-parse --short HEAD)"
+    git stash >/dev/null 2>&1 || true
+    if ! git pull --ff-only origin "$BRANCH"; then
+        echo "   ⚠️ Ada perbedaan lokal, menyinkronkan ke origin/$BRANCH..."
+        git reset --hard "origin/$BRANCH"
+    fi
+else
+    OLD_COMMIT="(awal)"
+    echo "   ℹ️ Menghubungkan folder hosting yang sudah ada ke origin/$BRANCH..."
+    git checkout -f -B "$BRANCH" "origin/$BRANCH"
+fi
+
+NEW_COMMIT="$(git rev-parse --short HEAD)"
+echo "   ✅ Commit aktif: $OLD_COMMIT -> $NEW_COMMIT ($(git log -1 --pretty=%s))"
 
 # ------------------------------------------------------------------------------
 # 5. Composer Dependencies (Optimized for Production)
 # ------------------------------------------------------------------------------
 echo "📦 [4/8] Menginstall dependensi Composer (PHP)..."
+if [ "$COMPOSER_BIN" = "composer" ] && ! command -v composer >/dev/null 2>&1; then
+    for cand in /opt/cpanel/composer/bin/composer /usr/local/bin/composer /usr/bin/composer; do
+        if [ -x "$cand" ]; then
+            COMPOSER_BIN="$cand"
+            break
+        fi
+    done
+fi
+
 if [ "$SKIP_COMPOSER" = true ]; then
     echo "   ⏭️ Melewati instalasi composer (--skip-composer aktif)."
-elif command -v "$COMPOSER_BIN" >/dev/null 2>&1; then
+elif command -v "$COMPOSER_BIN" >/dev/null 2>&1 || [ -x "$COMPOSER_BIN" ]; then
     # --no-scripts agar aman di shared hosting & menghindari error hook 'filament:upgrade'
-    $COMPOSER_BIN install --no-dev --prefer-dist --optimize-autoloader --no-interaction --no-scripts --ignore-platform-req=ext-fileinfo || \
-    $COMPOSER_BIN install --no-dev --prefer-dist --optimize-autoloader --no-interaction --no-scripts --ignore-platform-reqs || \
+    "$COMPOSER_BIN" install --no-dev --prefer-dist --optimize-autoloader --no-interaction --no-scripts --ignore-platform-req=ext-fileinfo || \
+    "$COMPOSER_BIN" install --no-dev --prefer-dist --optimize-autoloader --no-interaction --no-scripts --ignore-platform-reqs || \
     echo "   ⚠️ Composer install dibatasi pada hosting ini, melanjutkan proses..."
 
     # Jalankan package discovery secara native via PHP CLI (aman tanpa proc_open)
@@ -287,6 +324,7 @@ fi
 # ------------------------------------------------------------------------------
 echo "🟢 Mengaktifkan kembali website (php artisan up)..."
 $PHP_BIN artisan up || true
+MAINTENANCE_ACTIVE=false
 
 echo "===================================================================="
 echo "✅ DEPLOYMENT BERHASIL SELESAI!"
