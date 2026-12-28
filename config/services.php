@@ -36,6 +36,7 @@ return [
     ],
 
     'ocr' => [
+        'primary_provider' => env('OCR_PRIMARY_PROVIDER', 'groq'),
         'gemini_api_key' => env('GOOGLE_VISION_API_KEY', env('OPENAI_API_KEY')),
         'gemini_models' => [
             env('GEMINI_OCR_MODEL', 'gemini-3.5-flash-lite'),

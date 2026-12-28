@@ -591,7 +591,9 @@ const isAnalyzingAnomaly = ref(false);
 const MAX_SAFE_UPLOAD_BYTES = 160 * 1024;
 const MAX_DIMENSION = 960;
 const MIN_DIMENSION = 520;
-const OCR_MAX_WIDTH = 640;
+const OCR_MAX_WIDTH = 480;
+const OCR_JPEG_QUALITY = 0.74;
+let cachedOcrBase64 = null;
 
 const meteranSebelum = computed(() => {
     return meteranSebelumValue.value;
@@ -799,11 +801,15 @@ async function getBase64Image() {
 }
 
 async function getOcrBase64Image() {
+    if (cachedOcrBase64) {
+        return cachedOcrBase64;
+    }
+
     const rawDataUrl = await getBase64Image();
     if (!rawDataUrl) return null;
 
-    // Perkecil payload khusus pengiriman OCR (maks 640px lebar, JPEG 0.78)
-    // agar upload cepat di HP/jaringan lambat dan hemat token gambar Vision AI.
+    // Perkecil payload khusus pengiriman OCR (maks 480px lebar, JPEG 0.74 -> ~12-22 KB)
+    // agar upload cepat di jaringan 3G/4G HP dan hemat token Vision AI.
     return new Promise((resolve) => {
         const img = new Image();
         img.onload = () => {
@@ -820,7 +826,8 @@ async function getOcrBase64Image() {
                 canvas.height = h;
                 const ctx = canvas.getContext('2d');
                 ctx.drawImage(img, 0, 0, w, h);
-                resolve(canvas.toDataURL('image/jpeg', 0.78));
+                cachedOcrBase64 = canvas.toDataURL('image/jpeg', OCR_JPEG_QUALITY);
+                resolve(cachedOcrBase64);
             } catch (e) {
                 resolve(rawDataUrl);
             }
@@ -944,6 +951,9 @@ async function runOCRScan() {
             ocrConfidence.value = json.confidence || 95;
             ocrTextExtracted.value = `${json.value} (${json.engine || 'AI'})`;
             form.value.meteran_sesudah = json.value;
+            // Langsung jalankan pengecekan anomali tanpa tunggu debounce ketik 650ms
+            clearTimeout(anomalyDebounceTimer);
+            checkAnomalyRealtime();
             return;
         }
 
@@ -1069,10 +1079,13 @@ async function submitForm() {
     }
 }
 
-async function setCapturedFile(rawFile, autoScan = true, alreadyCropped = false) {
+async function setCapturedFile(rawFile, autoScan = true, alreadyCropped = false, precomputedOcrBase64 = null) {
     if (!rawFile) return;
 
-    const file = await compressImageIfNeeded(rawFile);
+    // Jika sudah hasil crop live camera berukuran kecil, lewati kompresi ulang agar 0ms overhead
+    const file = (alreadyCropped && rawFile.size <= MAX_SAFE_UPLOAD_BYTES)
+        ? rawFile
+        : await compressImageIfNeeded(rawFile);
 
     if (file.size > 5 * 1024 * 1024) {
         cameraError.value = 'Ukuran foto masih terlalu besar. Dekatkan kamera ke kotak angka lalu jepret ulang.';
@@ -1082,6 +1095,7 @@ async function setCapturedFile(rawFile, autoScan = true, alreadyCropped = false)
     fotoMeteranFile.value = file;
     fotoSizeKB.value = Math.max(1, Math.round(file.size / 1024));
     fotoIsCropped.value = alreadyCropped;
+    cachedOcrBase64 = precomputedOcrBase64;
     ocrError.value = '';
     ocrConfidence.value = null;
     ocrTextExtracted.value = '';
@@ -1189,6 +1203,7 @@ function clearFotoMeteran() {
     fotoMeteranPreview.value = null;
     fotoSizeKB.value = 0;
     fotoIsCropped.value = false;
+    cachedOcrBase64 = null;
     ocrConfidence.value = null;
     ocrTextExtracted.value = '';
     ocrError.value = '';
@@ -1318,14 +1333,29 @@ function captureFromLiveCamera() {
     const cropX = Math.max(0, Math.round(offsetX + (visibleW - cropW) / 2));
     const cropY = Math.max(0, Math.round(offsetY + (visibleH - cropH) / 2));
 
-    const outW = Math.min(MAX_DIMENSION, cropW);
-    const outH = Math.max(120, Math.round(cropH * (outW / cropW)));
+    // Buat 1 canvas utama (<= 720px untuk bukti tersimpan) dan 1 payload OCR (<= 480px) sekaligus tanpa re-decode
+    const outW = Math.min(720, cropW);
+    const outH = Math.max(100, Math.round(cropH * (outW / cropW)));
 
     const canvas = document.createElement('canvas');
     canvas.width = outW;
     canvas.height = outH;
     const ctx = canvas.getContext('2d');
     ctx.drawImage(video, cropX, cropY, cropW, cropH, 0, 0, outW, outH);
+
+    // Payload OCR langsung dari memori (0ms FileReader/re-decode)
+    let directOcrBase64;
+    if (outW > OCR_MAX_WIDTH) {
+        const ocrW = OCR_MAX_WIDTH;
+        const ocrH = Math.max(80, Math.round(outH * (ocrW / outW)));
+        const ocrCanvas = document.createElement('canvas');
+        ocrCanvas.width = ocrW;
+        ocrCanvas.height = ocrH;
+        ocrCanvas.getContext('2d').drawImage(canvas, 0, 0, ocrW, ocrH);
+        directOcrBase64 = ocrCanvas.toDataURL('image/jpeg', OCR_JPEG_QUALITY);
+    } else {
+        directOcrBase64 = canvas.toDataURL('image/jpeg', OCR_JPEG_QUALITY);
+    }
 
     canvas.toBlob(async (blob) => {
         if (!blob) {
@@ -1334,8 +1364,8 @@ function captureFromLiveCamera() {
         }
         const file = new File([blob], `foto_meteran_${Date.now()}.jpg`, { type: 'image/jpeg' });
         closeLiveCamera();
-        await setCapturedFile(file, true, true);
-    }, 'image/jpeg', 0.8);
+        await setCapturedFile(file, true, true, directOcrBase64);
+    }, 'image/jpeg', 0.74);
 }
 
 function closeLiveCamera() {

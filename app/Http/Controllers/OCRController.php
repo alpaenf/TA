@@ -67,36 +67,64 @@ class OCRController extends Controller
             'qwen/qwen3.8-27b',
         ]))));
 
-        // Prompt terstruktur per-kotak (black + red + digits) agar Vision AI tidak
-        // menggandakan digit berulang (mis. 00220 -> 2220) atau membaca m2/m3 di luar kotak.
-        $prompt = "Baca setiap kotak digit pada jendela counter odometer meteran air satu per satu dari kiri ke kanan (pertahankan angka 0 di depan). "
-            . "Pisahkan digit hitam (black) dan digit merah (red) yang ada di dalam kotak counter, lalu gabungkan utuh di field digits. "
-            . "ABAIKAN tulisan di luar kotak seperti m3, m2, nomor seri, merek, dan jarum bulat. "
-            . "Balas HANYA JSON: {\"black\":\"0014\",\"red\":\"7\",\"digits\":\"00147\"} atau {\"digits\":null}.";
+        $startedAt = microtime(true);
+        $primaryProvider = strtolower(trim((string) config('services.ocr.primary_provider', 'groq')));
+
+        // Prompt terstruktur per-kotak (black + red + digits) yang ringkas agar inferensi cepat
+        // sekaligus mencegah penggandaan digit (00220 -> 2220) atau pembacaan m2/m3 di luar kotak.
+        $prompt = 'Baca tiap kotak digit odometer meter air kiri-kanan (pertahankan 0 di depan). '
+            . 'Pisahkan digit hitam (black) dan merah (red), lalu gabungkan di digits. '
+            . 'Abaikan m3/m2/no seri/jarum. '
+            . 'JSON saja: {"black":"0014","red":"7","digits":"00147"} atau {"digits":null}.';
 
         $errors = [];
 
-        // ── STRATEGI 1: Gemini Flash-Lite (tercepat ~2 detik) ────────────────
-        if (!empty($geminiKeys) && $geminiPrimary) {
-            foreach ($geminiKeys as $idx => $geminiKey) {
-                $result = $this->tryGeminiVision($geminiKey, $idx, $geminiPrimary, $prompt, $mimeType, $imageData, $errors, 8);
-                if ($result !== null) {
-                    $this->cachePut($cacheKey, $result, $cacheTtl);
-                    return response()->json($result);
-                }
+        $runGroq = function () use ($groqKeys, $groqModels, $prompt, $mimeType, $imageData, &$errors, $cacheKey, $cacheTtl, $startedAt) {
+            if (empty($groqKeys)) {
+                return null;
             }
-        }
-
-        // ── STRATEGI 2: Groq Vision (qwen/qwen3.8-27b, cepat ~3 detik) ───────
-        if (!empty($groqKeys)) {
             foreach ($groqModels as $groqModel) {
                 foreach ($groqKeys as $idx => $groqKey) {
-                    $result = $this->tryGroqVision($groqKey, $idx, $groqModel, $prompt, $mimeType, $imageData, $errors, 8);
+                    $result = $this->tryGroqVision($groqKey, $idx, $groqModel, $prompt, $mimeType, $imageData, $errors, 6);
                     if ($result !== null) {
+                        $result['elapsed_ms'] = (int) round((microtime(true) - $startedAt) * 1000);
                         $this->cachePut($cacheKey, $result, $cacheTtl);
                         return response()->json($result);
                     }
                 }
+            }
+            return null;
+        };
+
+        $runGeminiPrimary = function () use ($geminiKeys, $geminiPrimary, $prompt, $mimeType, $imageData, &$errors, $cacheKey, $cacheTtl, $startedAt) {
+            if (empty($geminiKeys) || !$geminiPrimary) {
+                return null;
+            }
+            foreach ($geminiKeys as $idx => $geminiKey) {
+                $result = $this->tryGeminiVision($geminiKey, $idx, $geminiPrimary, $prompt, $mimeType, $imageData, $errors, 7);
+                if ($result !== null) {
+                    $result['elapsed_ms'] = (int) round((microtime(true) - $startedAt) * 1000);
+                    $this->cachePut($cacheKey, $result, $cacheTtl);
+                    return response()->json($result);
+                }
+            }
+            return null;
+        };
+
+        // ── STRATEGI 1 & 2: Default Groq dulu (~1,0-1,5 dtk), fallback otomatis ke Gemini Flash-Lite ──
+        if ($primaryProvider === 'gemini') {
+            if ($resp = $runGeminiPrimary()) {
+                return $resp;
+            }
+            if ($resp = $runGroq()) {
+                return $resp;
+            }
+        } else {
+            if ($resp = $runGroq()) {
+                return $resp;
+            }
+            if ($resp = $runGeminiPrimary()) {
+                return $resp;
             }
         }
 
@@ -104,8 +132,9 @@ class OCRController extends Controller
         if (!empty($geminiKeys) && !empty($geminiSlowFallbacks)) {
             foreach ($geminiSlowFallbacks as $fallbackModel) {
                 foreach ($geminiKeys as $idx => $geminiKey) {
-                    $result = $this->tryGeminiVision($geminiKey, $idx, $fallbackModel, $prompt, $mimeType, $imageData, $errors, 15);
+                    $result = $this->tryGeminiVision($geminiKey, $idx, $fallbackModel, $prompt, $mimeType, $imageData, $errors, 12);
                     if ($result !== null) {
+                        $result['elapsed_ms'] = (int) round((microtime(true) - $startedAt) * 1000);
                         $this->cachePut($cacheKey, $result, $cacheTtl);
                         return response()->json($result);
                     }
@@ -177,7 +206,7 @@ class OCRController extends Controller
         try {
             $generationConfig = [
                 'temperature' => 0.0,
-                'maxOutputTokens' => 128,
+                'maxOutputTokens' => 80,
                 'responseMimeType' => 'application/json',
             ];
 
@@ -189,7 +218,8 @@ class OCRController extends Controller
                 $generationConfig['maxOutputTokens'] = 256;
             }
 
-            $resp = Http::timeout($timeoutSeconds)
+            $resp = Http::connectTimeout(3)
+                ->timeout($timeoutSeconds)
                 ->withHeaders([
                     'x-goog-api-key' => $geminiKey,
                     'Content-Type' => 'application/json',
@@ -264,7 +294,8 @@ class OCRController extends Controller
         }
 
         try {
-            $resp = Http::timeout($timeoutSeconds)
+            $resp = Http::connectTimeout(3)
+                ->timeout($timeoutSeconds)
                 ->withHeaders([
                     'Authorization' => 'Bearer ' . $groqKey,
                     'Content-Type' => 'application/json',
@@ -284,7 +315,7 @@ class OCRController extends Controller
                         ],
                     ],
                     'temperature' => 0,
-                    'max_tokens' => 128,
+                    'max_tokens' => 64,
                     'response_format' => ['type' => 'json_object'],
                 ]);
 
