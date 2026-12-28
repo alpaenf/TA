@@ -2,6 +2,7 @@
 import { ref, computed } from 'vue';
 import { useForm } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import { askConfirm, useEscapeKey } from '@/composables/useFeedback';
 
 const props = defineProps({
     mapSettings: Array,
@@ -74,6 +75,10 @@ const closeModal = () => {
     form.clearErrors();
 };
 
+useEscapeKey(() => {
+    if (showModal.value) closeModal();
+});
+
 const submit = () => {
     if (editingId.value) {
         form.put(route('map-settings.update', editingId.value), {
@@ -100,8 +105,9 @@ const submit = () => {
     }
 };
 
-const deleteLocation = (id) => {
-    if (confirm('Yakin ingin menghapus lokasi ini?')) {
+const deleteLocation = async (id) => {
+    const ok = await askConfirm('Yakin ingin menghapus lokasi ini?', { title: 'Hapus Lokasi Peta', danger: true });
+    if (ok) {
         useForm({}).delete(route('map-settings.destroy', id), {
             preserveScroll: true,
             onSuccess: () => {

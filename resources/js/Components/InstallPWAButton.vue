@@ -14,30 +14,23 @@
 
 <script setup>
 import { ref, onMounted } from 'vue';
+import { notify } from '@/composables/useFeedback';
 
 const showInstallButton = ref(false);
 let deferredPrompt = null;
 
 onMounted(() => {
-    // Listen untuk beforeinstallprompt event
     window.addEventListener('beforeinstallprompt', (e) => {
-        // Prevent default prompt
         e.preventDefault();
-        
-        // Store event untuk dipake nanti
         deferredPrompt = e;
-        
-        // Show install button
         showInstallButton.value = true;
     });
 
-    // Hide button setelah installed
     window.addEventListener('appinstalled', () => {
         showInstallButton.value = false;
         deferredPrompt = null;
     });
 
-    // Check apakah sudah installed (standalone mode)
     if (window.matchMedia('(display-mode: standalone)').matches) {
         showInstallButton.value = false;
     }
@@ -45,24 +38,17 @@ onMounted(() => {
 
 const installPWA = async () => {
     if (!deferredPrompt) {
-        // Fallback: kasih instruksi manual
-        alert('Untuk install aplikasi:\n\n' +
-              'Android Chrome: Tap menu (⋮) > "Install app"\n' +
-              'iPhone Safari: Tap Share (📤) > "Add to Home Screen"');
+        notify(
+            'Cara install aplikasi:\nAndroid Chrome: Menu titik tiga > "Install app"\niPhone Safari: Share > "Add to Home Screen"',
+            'info',
+            7000
+        );
         return;
     }
 
-    // Show install prompt
     deferredPrompt.prompt();
-
-    // Wait for user response
     const { outcome } = await deferredPrompt.userChoice;
-    
-    console.log(`User ${outcome === 'accepted' ? 'accepted' : 'dismissed'} the install prompt`);
-
-    // Clear deferredPrompt
     deferredPrompt = null;
-    
     if (outcome === 'accepted') {
         showInstallButton.value = false;
     }

@@ -146,12 +146,17 @@
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { Link, useForm, router } from '@inertiajs/vue3';
 import { ref } from 'vue';
+import { notify, askConfirm, useEscapeKey } from '@/composables/useFeedback';
 
 const props = defineProps({
   galeris: Object,
 });
 
 const showUploadModal = ref(false);
+
+useEscapeKey(() => {
+  if (showUploadModal.value) showUploadModal.value = false;
+});
 
 const uploadForm = useForm({
   foto: null,
@@ -172,12 +177,13 @@ const editGaleri = (galeri) => {
   // Implement edit modal if needed
 };
 
-const confirmDelete = (id, caption) => {
+const confirmDelete = async (id, caption) => {
   const message = caption 
     ? `Yakin ingin menghapus foto "${caption}"?\n\nFoto yang dihapus tidak dapat dikembalikan.`
     : 'Yakin ingin menghapus foto ini?\n\nFoto yang dihapus tidak dapat dikembalikan.';
   
-  if (confirm(message)) {
+  const ok = await askConfirm(message, { title: 'Hapus Foto Galeri', danger: true });
+  if (ok) {
     deleteGaleri(id);
   }
 };
@@ -185,10 +191,10 @@ const confirmDelete = (id, caption) => {
 const deleteGaleri = (id) => {
   router.delete(route('galeri.destroy', id), {
     onSuccess: () => {
-      // Deleted successfully
+      notify('Foto galeri berhasil dihapus.', 'success');
     },
     onError: (errors) => {
-      alert('Gagal menghapus foto. Silakan coba lagi.');
+      notify('Gagal menghapus foto. Silakan coba lagi.', 'error');
       console.error(errors);
     },
   });

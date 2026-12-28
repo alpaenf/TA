@@ -1112,6 +1112,7 @@ import InfoCicilan from '@/Components/InfoCicilan.vue';
 import { Link, router } from '@inertiajs/vue3';
 import { ref, computed } from 'vue';
 import axios from 'axios';
+import { notify, askConfirm, useEscapeKey } from '@/composables/useFeedback';
 
 const props = defineProps({
     pelangganList: Array,
@@ -1278,22 +1279,28 @@ const reloadPage = () => {
 
 const generateTagihan = async () => {
     if (generateForm.value.masukkan_tunggakan) {
-        if (!confirm('Yakin ingin memasukkan tunggakan ke tagihan bulan ini? Pelanggan yang punya tunggakan akan mendapat tagihan lebih besar.')) {
-            return;
-        }
+        const ok = await askConfirm(
+            'Yakin ingin memasukkan tunggakan ke tagihan bulan ini? Pelanggan yang punya tunggakan akan mendapat tagihan lebih besar.',
+            { title: 'Generate Tagihan + Tunggakan', confirmLabel: 'Ya, Generate' }
+        );
+        if (!ok) return;
     } else {
-        if (!confirm('Generate tagihan untuk semua pelanggan aktif?')) return;
+        const ok = await askConfirm('Generate tagihan untuk semua pelanggan aktif?', {
+            title: 'Generate Tagihan Bulanan',
+            confirmLabel: 'Ya, Generate',
+        });
+        if (!ok) return;
     }
     
     isGenerating.value = true;
     
     try {
         const response = await axios.post('/tagihan-bulanan/generate-bulk', generateForm.value);
-        alert(response.data.message);
+        notify(response.data.message || 'Tagihan berhasil digenerate.', 'success');
         showGenerateModal.value = false;
         reloadPage();
     } catch (error) {
-        alert('Gagal generate tagihan: ' + (error.response?.data?.message || error.message));
+        notify('Gagal generate tagihan: ' + (error.response?.data?.message || error.message), 'error');
     } finally {
         isGenerating.value = false;
     }
@@ -1549,7 +1556,11 @@ const closeKonfirmasiModal = () => {
 };
 
 const approveKonfirmasi = async () => {
-    if (!confirm('Yakin ingin approve pembayaran ini?')) return;
+    const ok = await askConfirm('Yakin ingin menyetujui konfirmasi pembayaran ini?', {
+        title: 'Setujui Pembayaran',
+        confirmLabel: 'Ya, Approve',
+    });
+    if (!ok) return;
     
     isProcessing.value = true;
     try {
@@ -1557,11 +1568,11 @@ const approveKonfirmasi = async () => {
             catatan: catatanAdmin.value
         });
         
-        alert('Pembayaran berhasil di-approve!');
+        notify('Pembayaran berhasil di-approve.', 'success');
         closeKonfirmasiModal();
         reloadPage();
     } catch (error) {
-        alert('Gagal approve: ' + (error.response?.data?.message || error.message));
+        notify('Gagal approve: ' + (error.response?.data?.message || error.message), 'error');
     } finally {
         isProcessing.value = false;
     }
@@ -1569,11 +1580,16 @@ const approveKonfirmasi = async () => {
 
 const rejectKonfirmasi = async () => {
     if (!catatanAdmin.value) {
-        alert('Harap isi catatan alasan penolakan');
+        notify('Harap isi catatan alasan penolakan.', 'warning');
         return;
     }
     
-    if (!confirm('Yakin ingin tolak konfirmasi pembayaran ini?')) return;
+    const ok = await askConfirm('Yakin ingin menolak konfirmasi pembayaran ini?', {
+        title: 'Tolak Konfirmasi Pembayaran',
+        confirmLabel: 'Ya, Tolak',
+        danger: true,
+    });
+    if (!ok) return;
     
     isProcessing.value = true;
     try {
@@ -1581,11 +1597,11 @@ const rejectKonfirmasi = async () => {
             catatan: catatanAdmin.value
         });
         
-        alert('Konfirmasi pembayaran ditolak');
+        notify('Konfirmasi pembayaran ditolak.', 'info');
         closeKonfirmasiModal();
         reloadPage();
     } catch (error) {
-        alert('Gagal tolak: ' + (error.response?.data?.message || error.message));
+        notify('Gagal tolak: ' + (error.response?.data?.message || error.message), 'error');
     } finally {
         isProcessing.value = false;
     }
@@ -1623,16 +1639,16 @@ const submitPembayaran = async () => {
             headers: { 'Content-Type': 'multipart/form-data' },
         });
         
-        alert('Pembayaran berhasil disimpan!');
+        notify('Pembayaran berhasil disimpan.', 'success');
         closePembayaranModal();
         reloadPage();
     } catch (error) {
         const validationErrors = error.response?.data?.errors;
         if (validationErrors && typeof validationErrors === 'object') {
             const details = Object.values(validationErrors).flat().join('\n');
-            alert('Gagal menyimpan pembayaran:\n' + details);
+            notify('Gagal menyimpan pembayaran:\n' + details, 'error', 6500);
         } else {
-            alert('Gagal menyimpan pembayaran: ' + (error.response?.data?.message || error.message));
+            notify('Gagal menyimpan pembayaran: ' + (error.response?.data?.message || error.message), 'error');
         }
     } finally {
         isSubmittingPembayaran.value = false;
@@ -1647,17 +1663,17 @@ const submitMeteran = async () => {
     isSubmitting.value = true;
     
     try {
-        const response = await axios.post('/tagihan-bulanan', {
+        await axios.post('/tagihan-bulanan', {
             pelanggan_id: selectedPelanggan.value.id,
             bulan: selectedBulan.value,
             ...inputForm.value,
         });
         
-        alert('Meteran berhasil disimpan!');
+        notify('Meteran berhasil disimpan.', 'success');
         closeInputModal();
         reloadPage();
     } catch (error) {
-        alert('Gagal menyimpan meteran: ' + (error.response?.data?.message || error.message));
+        notify('Gagal menyimpan meteran: ' + (error.response?.data?.message || error.message), 'error');
     } finally {
         isSubmitting.value = false;
     }
@@ -1672,4 +1688,12 @@ const closePembayaranDetail = () => {
     showPembayaranDetailModal.value = false;
     selectedPembayaran.value = null;
 };
+
+useEscapeKey(() => {
+    if (showPembayaranDetailModal.value) closePembayaranDetail();
+    else if (showKonfirmasiModal.value) closeKonfirmasiModal();
+    else if (showPembayaranModal.value) closePembayaranModal();
+    else if (showInputModal.value) closeInputModal();
+    else if (showGenerateModal.value) showGenerateModal.value = false;
+});
 </script>

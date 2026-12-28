@@ -782,6 +782,7 @@ import AppLayout from '@/Layouts/AppLayout.vue';
 import InstallPWAButton from '@/Components/InstallPWAButton.vue';
 import { ref, onMounted, computed } from 'vue';
 import { router } from '@inertiajs/vue3';
+import { notify, askConfirm, useEscapeKey } from '@/composables/useFeedback';
 
 const activeTab = ref('visi-misi');
 
@@ -876,7 +877,6 @@ const loadAllData = async () => {
 };
 
 const submitVisiMisi = () => {
-  // Filter out empty misi
   const filteredMisi = visiMisiForm.value.misi.filter(m => m.trim() !== '');
   
   router.put(route('visi-misi.update'), {
@@ -884,7 +884,7 @@ const submitVisiMisi = () => {
     misi: filteredMisi
   }, {
     onSuccess: () => {
-      alert('Visi & Misi berhasil disimpan!');
+      notify('Visi & Misi berhasil disimpan.', 'success');
       loadAllData();
     },
   });
@@ -905,7 +905,7 @@ const submitLayanan = () => {
       formData,
       {
         onSuccess: () => {
-          alert('Layanan berhasil diupdate!');
+          notify('Layanan berhasil diperbarui.', 'success');
           showLayananForm.value = false;
           editingLayanan.value = null;
           loadAllData();
@@ -915,7 +915,7 @@ const submitLayanan = () => {
   } else {
     router.post(route('layanan.store'), formData, {
       onSuccess: () => {
-        alert('Layanan berhasil ditambahkan!');
+        notify('Layanan berhasil ditambahkan.', 'success');
         showLayananForm.value = false;
         layananForm.value = { judul: '', deskripsi: '', icon: '', foto: null };
         loadAllData();
@@ -930,11 +930,12 @@ const editLayanan = (layanan) => {
   showLayananForm.value = true;
 };
 
-const deleteLayanan = (id) => {
-  if (confirm('Yakin menghapus layanan ini?')) {
+const deleteLayanan = async (id) => {
+  const ok = await askConfirm('Yakin menghapus layanan ini?', { title: 'Hapus Layanan', danger: true });
+  if (ok) {
     router.delete(route('layanan.destroy', id), {
       onSuccess: () => {
-        alert('Layanan berhasil dihapus!');
+        notify('Layanan berhasil dihapus.', 'success');
         loadAllData();
       },
     });
@@ -957,7 +958,7 @@ const submitBerita = () => {
       formData,
       {
         onSuccess: () => {
-          alert('Berita berhasil diupdate!');
+          notify('Berita berhasil diperbarui.', 'success');
           showBeritaForm.value = false;
           editingBerita.value = null;
           loadAllData();
@@ -967,7 +968,7 @@ const submitBerita = () => {
   } else {
     router.post(route('berita.store'), formData, {
       onSuccess: () => {
-        alert('Berita berhasil ditambahkan!');
+        notify('Berita berhasil ditambahkan.', 'success');
         showBeritaForm.value = false;
         beritaForm.value = {
           judul: '',
@@ -988,11 +989,12 @@ const editBerita = (berita) => {
   showBeritaForm.value = true;
 };
 
-const deleteBerita = (id) => {
-  if (confirm('Yakin menghapus berita ini?')) {
+const deleteBerita = async (id) => {
+  const ok = await askConfirm('Yakin menghapus berita ini?', { title: 'Hapus Berita', danger: true });
+  if (ok) {
     router.delete(route('berita.destroy', id), {
       onSuccess: () => {
-        alert('Berita berhasil dihapus!');
+        notify('Berita berhasil dihapus.', 'success');
         loadAllData();
       },
     });
@@ -1001,7 +1003,7 @@ const deleteBerita = (id) => {
 
 const submitGaleri = () => {
   if (!galeriForm.value.foto) {
-    alert('Pilih foto terlebih dahulu!');
+    notify('Pilih foto terlebih dahulu.', 'warning');
     return;
   }
 
@@ -1012,22 +1014,23 @@ const submitGaleri = () => {
 
   router.post(route('galeri.store'), formData, {
     onSuccess: () => {
-      alert('Foto berhasil diupload!');
+      notify('Foto berhasil diupload.', 'success');
       showGaleriForm.value = false;
       galeriForm.value = { foto: null, caption: '', kategori: '' };
       loadAllData();
     },
     onError: (errors) => {
-      alert('Gagal upload foto: ' + Object.values(errors).join(', '));
+      notify('Gagal upload foto: ' + Object.values(errors).join(', '), 'error');
     }
   });
 };
 
-const deleteGaleri = (id) => {
-  if (confirm('Yakin menghapus foto ini?')) {
+const deleteGaleri = async (id) => {
+  const ok = await askConfirm('Yakin menghapus foto ini?', { title: 'Hapus Foto Galeri', danger: true });
+  if (ok) {
     router.delete(route('galeri.destroy', id), {
       onSuccess: () => {
-        alert('Foto berhasil dihapus!');
+        notify('Foto berhasil dihapus.', 'success');
         loadAllData();
       },
     });
@@ -1044,7 +1047,7 @@ const submitSejarah = () => {
   router.post(route('sejarah.update'), formData, {
     onSuccess: () => {
       loadAllData();
-      alert('Sejarah berhasil disimpan!');
+      notify('Sejarah berhasil disimpan.', 'success');
     },
   });
 };
@@ -1060,13 +1063,17 @@ const loadTestimoni = async () => {
 };
 
 const approveTestimoni = async (id) => {
-  if (!confirm('Setujui testimoni ini?')) return;
+  const ok = await askConfirm('Setujui testimoni ini agar tampil di halaman publik?', {
+    title: 'Setujui Testimoni',
+    confirmLabel: 'Setujui',
+  });
+  if (!ok) return;
   
   try {
     await router.post(route('testimoni.approve', id), {}, {
       onSuccess: () => {
         loadTestimoni();
-        alert('Testimoni berhasil disetujui!');
+        notify('Testimoni berhasil disetujui.', 'success');
       },
     });
   } catch (error) {
@@ -1075,13 +1082,18 @@ const approveTestimoni = async (id) => {
 };
 
 const rejectTestimoni = async (id) => {
-  if (!confirm('Tolak testimoni ini?')) return;
+  const ok = await askConfirm('Tolak testimoni ini?', {
+    title: 'Tolak Testimoni',
+    confirmLabel: 'Tolak',
+    danger: true,
+  });
+  if (!ok) return;
   
   try {
     await router.post(route('testimoni.reject', id), {}, {
       onSuccess: () => {
         loadTestimoni();
-        alert('Testimoni ditolak.');
+        notify('Testimoni ditolak.', 'info');
       },
     });
   } catch (error) {
@@ -1090,13 +1102,17 @@ const rejectTestimoni = async (id) => {
 };
 
 const deleteTestimoni = async (id) => {
-  if (!confirm('Hapus testimoni ini? Tindakan ini tidak dapat dibatalkan.')) return;
+  const ok = await askConfirm('Hapus testimoni ini? Tindakan ini tidak dapat dibatalkan.', {
+    title: 'Hapus Testimoni',
+    danger: true,
+  });
+  if (!ok) return;
   
   try {
     await router.delete(route('testimoni.destroy', id), {
       onSuccess: () => {
         loadTestimoni();
-        alert('Testimoni berhasil dihapus!');
+        notify('Testimoni berhasil dihapus.', 'success');
       },
     });
   } catch (error) {
@@ -1129,18 +1145,19 @@ const closeFaqModal = () => { showFaqModal.value = false; editingFaq.value = nul
 const submitFaq = () => {
   if (editingFaq.value) {
     router.put(`/faqs/${editingFaq.value.id}`, faqForm.value, {
-      onSuccess: () => { closeFaqModal(); loadFaqs(); }
+      onSuccess: () => { closeFaqModal(); loadFaqs(); notify('FAQ berhasil diperbarui.', 'success'); }
     });
   } else {
     router.post('/faqs', faqForm.value, {
-      onSuccess: () => { closeFaqModal(); loadFaqs(); }
+      onSuccess: () => { closeFaqModal(); loadFaqs(); notify('FAQ berhasil ditambahkan.', 'success'); }
     });
   }
 };
 
-const deleteFaq = (faq) => {
-  if (confirm(`Hapus FAQ "${faq.pertanyaan}"?`)) {
-    router.delete(`/faqs/${faq.id}`, { onSuccess: () => loadFaqs() });
+const deleteFaq = async (faq) => {
+  const ok = await askConfirm(`Hapus FAQ "${faq.pertanyaan}"?`, { title: 'Hapus FAQ', danger: true });
+  if (ok) {
+    router.delete(`/faqs/${faq.id}`, { onSuccess: () => { loadFaqs(); notify('FAQ berhasil dihapus.', 'success'); } });
   }
 };
 
@@ -1171,18 +1188,24 @@ const closeTarifModal = () => { showTarifModal.value = false; editingTarif.value
 const submitTarif = () => {
   if (editingTarif.value) {
     router.put(`/informasi-tarif/${editingTarif.value.id}`, tarifForm.value, {
-      onSuccess: () => { closeTarifModal(); loadTarifs(); }
+      onSuccess: () => { closeTarifModal(); loadTarifs(); notify('Tarif berhasil diperbarui.', 'success'); }
     });
   } else {
     router.post('/informasi-tarif', tarifForm.value, {
-      onSuccess: () => { closeTarifModal(); loadTarifs(); }
+      onSuccess: () => { closeTarifModal(); loadTarifs(); notify('Tarif berhasil ditambahkan.', 'success'); }
     });
   }
 };
 
-const deleteTarif = (tarif) => {
-  if (confirm(`Hapus tarif "${tarif.judul}"?`)) {
-    router.delete(`/informasi-tarif/${tarif.id}`, { onSuccess: () => loadTarifs() });
+const deleteTarif = async (tarif) => {
+  const ok = await askConfirm(`Hapus tarif "${tarif.judul}"?`, { title: 'Hapus Informasi Tarif', danger: true });
+  if (ok) {
+    router.delete(`/informasi-tarif/${tarif.id}`, { onSuccess: () => { loadTarifs(); notify('Tarif berhasil dihapus.', 'success'); } });
   }
 };
+
+useEscapeKey(() => {
+  if (showFaqModal.value) closeFaqModal();
+  else if (showTarifModal.value) closeTarifModal();
+});
 </script>

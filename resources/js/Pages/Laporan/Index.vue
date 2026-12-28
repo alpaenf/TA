@@ -842,6 +842,7 @@ import AppLayout from '@/Layouts/AppLayout.vue';
 import { ref, watch, reactive } from 'vue'; // Added reactive
 import { router, usePage } from '@inertiajs/vue3';
 import debounce from 'lodash/debounce';
+import { useEscapeKey } from '@/composables/useFeedback';
 
 const page = usePage();
 
@@ -893,6 +894,10 @@ const reloadData = () => {
 // Modal Logic
 const showModalOperasional = ref(false);
 const processing = ref(false);
+
+useEscapeKey(() => {
+    if (showModalOperasional.value) showModalOperasional.value = false;
+});
 const formOperasional = reactive({
     bulan: '',
     biaya_operasional_penarik: 0,

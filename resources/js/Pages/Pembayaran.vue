@@ -384,6 +384,7 @@
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { ref } from 'vue';
 import axios from 'axios';
+import { notify, useEscapeKey } from '@/composables/useFeedback';
 
 const props = defineProps({
     pelanggan: Object,
@@ -401,7 +402,7 @@ const formatRupiah = (value) => {
 
 const copyToClipboard = (text) => {
     navigator.clipboard.writeText(text).then(() => {
-        alert('Nomor rekening berhasil disalin!');
+        notify('Nomor rekening berhasil disalin.', 'success');
     });
 };
 
@@ -433,11 +434,11 @@ const submitKonfirmasi = async () => {
             }
         });
         
-        alert(response.data.message);
+        notify(response.data.message || 'Konfirmasi pembayaran berhasil dikirim.', 'success');
         showKonfirmasiModal.value = false;
-        window.location.reload();
+        setTimeout(() => window.location.reload(), 900);
     } catch (error) {
-        alert(error.response?.data?.message || 'Gagal mengirim konfirmasi pembayaran');
+        notify(error.response?.data?.message || 'Gagal mengirim konfirmasi pembayaran', 'error');
     } finally {
         isSubmitting.value = false;
     }
@@ -447,4 +448,8 @@ const closeKonfirmasiModal = () => {
     showKonfirmasiModal.value = false;
     buktiTransfer.value = null;
 };
+
+useEscapeKey(() => {
+    if (showKonfirmasiModal.value) closeKonfirmasiModal();
+});
 </script>

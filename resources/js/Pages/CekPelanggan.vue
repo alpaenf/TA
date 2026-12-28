@@ -1278,6 +1278,7 @@ import { Link, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import axios from 'axios';
 import InfoCicilan from '@/Components/InfoCicilan.vue';
+import { notify, askConfirm, useEscapeKey } from '@/composables/useFeedback';
 
 const props = defineProps({
     pelangganList: {
@@ -1839,18 +1840,18 @@ const onFotoMeteranChange = async (event) => {
 
     const looksSupported = SUPPORTED_METERAN_EXT.test(lowerName) || lowerType.startsWith('image/') || isHeicHeif;
     if (!looksSupported) {
-        alert('Format file tidak didukung. Gunakan JPG, PNG, GIF, atau WEBP.');
+        notify('Format file tidak didukung. Gunakan JPG, PNG, GIF, atau WEBP.', 'warning');
         return;
     }
 
     const file = await compressImageIfNeeded(rawFile);
     if (!file) {
-        alert('File HEIC/HEIF terdeteksi, tetapi perangkat ini belum bisa mengonversi otomatis. Silakan ubah ke JPG/PNG dulu, lalu upload ulang.');
+        notify('File HEIC/HEIF terdeteksi, tetapi perangkat ini belum bisa mengonversi otomatis. Silakan ubah ke JPG/PNG dulu, lalu upload ulang.', 'warning', 6500);
         return;
     }
 
     if (file.size > 5 * 1024 * 1024) {
-        alert('Ukuran foto masih terlalu besar. Mohon pilih gambar lain atau ambil ulang dengan resolusi lebih rendah.');
+        notify('Ukuran foto masih terlalu besar. Mohon pilih gambar lain atau ambil ulang dengan resolusi lebih rendah.', 'warning');
         return;
     }
 
@@ -1974,13 +1975,13 @@ const submitPembayaran = async () => {
     
     try {
         if (form.bulan_bayar && compareMonth(form.bulan_bayar, GO_LIVE_MONTH) < 0 && !form.legacy_override) {
-            alert(`Periode sebelum ${GO_LIVE_MONTH} dikunci. Aktifkan input data lama jika memang diperlukan.`);
+            notify(`Periode sebelum ${GO_LIVE_MONTH} dikunci. Aktifkan input data lama jika memang diperlukan.`, 'warning');
             isSubmitting.value = false;
             return;
         }
 
         if (form.bulan_bayar && compareMonth(form.bulan_bayar, GO_LIVE_MONTH) < 0 && form.legacy_override && !String(form.legacy_reason || '').trim()) {
-            alert('Alasan input data lama wajib diisi.');
+            notify('Alasan input data lama wajib diisi.', 'warning');
             isSubmitting.value = false;
             return;
         }
@@ -2103,21 +2104,21 @@ const submitPembayaran = async () => {
             // ignore
         }
 
-        alert('Pembayaran berhasil ditambahkan!');
+        notify('Pembayaran berhasil ditambahkan.', 'success');
     } catch (error) {
         if (error.response?.status === 422) {
             if (error.response.data.errors) {
                 pembayaranErrors.value = error.response.data.errors;
                 const details = Object.values(error.response.data.errors).flat().join('\n');
                 if (details) {
-                    alert('Gagal menyimpan pembayaran:\n' + details);
+                    notify('Gagal menyimpan pembayaran:\n' + details, 'error', 6500);
                 }
             } else if (error.response.data.message) {
-                alert(error.response.data.message);
+                notify(error.response.data.message, 'error');
             }
         } else {
             console.error('Error menyimpan pembayaran:', error);
-            alert('Terjadi kesalahan saat menyimpan pembayaran');
+            notify('Terjadi kesalahan saat menyimpan pembayaran.', 'error');
         }
     } finally {
         isSubmitting.value = false;
@@ -2125,7 +2126,11 @@ const submitPembayaran = async () => {
 };
 
 const deletePembayaran = async (pembayaranId) => {
-    if (!confirm('Apakah Anda yakin ingin menghapus pembayaran ini?')) return;
+    const ok = await askConfirm('Apakah Anda yakin ingin menghapus pembayaran ini?', {
+        title: 'Hapus Pembayaran',
+        danger: true,
+    });
+    if (!ok) return;
     
     try {
         // Cari pembayaran yang akan dihapus
@@ -2155,9 +2160,9 @@ const deletePembayaran = async (pembayaranId) => {
             }
         }
         
-        alert('Pembayaran berhasil dihapus');
+        notify('Pembayaran berhasil dihapus.', 'success');
     } catch (error) {
-        alert('Terjadi kesalahan saat menghapus pembayaran');
+        notify('Terjadi kesalahan saat menghapus pembayaran.', 'error');
     }
 };
 
@@ -2166,19 +2171,17 @@ const sendReceipt = async (pembayaranId) => {
         const response = await axios.post(`/pembayaran/${pembayaranId}/send-receipt`);
         
         if (response.data.wa_link) {
-            // Open WhatsApp with the message
             window.open(response.data.wa_link, '_blank');
-            
-            alert(`Struk berhasil digenerate!\n\nPelanggan: ${response.data.pelanggan_nama}\nNo. WhatsApp: ${response.data.no_whatsapp}\n\nJendela WhatsApp akan terbuka. Silakan kirim pesan dengan struk pembayaran.`);
+            notify(`Struk siap dikirim ke ${response.data.pelanggan_nama} (${response.data.no_whatsapp}) via WhatsApp.`, 'success', 6000);
         }
     } catch (error) {
         if (error.response?.status === 422) {
-            alert(error.response.data.message || 'Nomor WhatsApp pelanggan tidak tersedia');
+            notify(error.response.data.message || 'Nomor WhatsApp pelanggan tidak tersedia', 'warning');
         } else if (error.response?.status === 404) {
-            alert(error.response.data.message || 'Data pelanggan tidak ditemukan');
+            notify(error.response.data.message || 'Data pelanggan tidak ditemukan', 'error');
         } else {
             console.error('Error sending receipt:', error);
-            alert('Terjadi kesalahan saat mengirim struk. Silakan coba lagi.');
+            notify('Terjadi kesalahan saat mengirim struk. Silakan coba lagi.', 'error');
         }
     }
 };
@@ -2595,10 +2598,14 @@ const formatTanggal = (tanggal) => {
     return date.toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' });
 };
 
-const confirmDelete = (pelanggan) => {
+const confirmDelete = async (pelanggan) => {
     if (deletingPelangganId.value === pelanggan.id) return;
 
-    if (confirm(`Apakah Anda yakin ingin menghapus pelanggan ${pelanggan.nama_pelanggan}?`)) {
+    const ok = await askConfirm(`Apakah Anda yakin ingin menghapus pelanggan ${pelanggan.nama_pelanggan}?`, {
+        title: 'Hapus Pelanggan',
+        danger: true,
+    });
+    if (ok) {
         deletingPelangganId.value = pelanggan.id;
 
         router.delete(`/pelanggan/${pelanggan.id}`, {
@@ -2609,4 +2616,11 @@ const confirmDelete = (pelanggan) => {
         });
     }
 };
+
+useEscapeKey(() => {
+    if (showBtPreview.value) showBtPreview.value = false;
+    else if (showPrintModal.value) showPrintModal.value = false;
+    else if (showPhotoModal.value) showPhotoModal.value = false;
+    else if (showModal.value) closeModal();
+});
 </script>

@@ -471,6 +471,7 @@ import AppLayout from '@/Layouts/AppLayout.vue';
 import { onMounted, ref, computed, watch } from 'vue';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { notify, useEscapeKey } from '@/composables/useFeedback';
 
 const props = defineProps({
     kantor: {
@@ -867,12 +868,18 @@ const filterByWilayah = (wilayahName) => {
     }, 100);
 };
 
+useEscapeKey(() => {
+    if (selectedPelanggan.value) {
+        selectedPelanggan.value = null;
+    }
+});
+
 // Function: Export data to CSV
 const exportData = () => {
     const data = filteredPelanggan.value;
     
     if (data.length === 0) {
-        alert('Tidak ada data untuk di-export');
+        notify('Tidak ada data untuk di-export.', 'warning');
         return;
     }
     

@@ -208,7 +208,8 @@
     <Teleport to="body">
       <div
         v-if="notification.show"
-        class="fixed top-4 right-4 bg-green-500 text-white px-6 py-4 rounded-lg shadow-2xl z-50 animate-bounce"
+        role="status"
+        class="fixed top-4 right-4 bg-emerald-700 text-white px-5 py-3 rounded-xl shadow-lg z-50 text-sm font-semibold"
       >
         {{ notification.message }}
       </div>
@@ -219,6 +220,7 @@
 import { ref, reactive } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import { askConfirm, useEscapeKey } from '@/composables/useFeedback';
 
 const props = defineProps({
   tarifs: Array
@@ -264,6 +266,10 @@ function closeModal() {
   resetForm();
 }
 
+useEscapeKey(() => {
+  if (showModal.value) closeModal();
+});
+
 function resetForm() {
   form.judul = '';
   form.deskripsi = '';
@@ -292,8 +298,9 @@ function submitForm() {
   }
 }
 
-function confirmDelete(tarif) {
-  if (confirm(`Hapus tarif "${tarif.judul}"?`)) {
+async function confirmDelete(tarif) {
+  const ok = await askConfirm(`Hapus tarif "${tarif.judul}"?`, { title: 'Hapus Informasi Tarif', danger: true });
+  if (ok) {
     router.delete(`/informasi-tarif/${tarif.id}`, {
       onSuccess: () => showNotification('Informasi tarif berhasil dihapus')
     });

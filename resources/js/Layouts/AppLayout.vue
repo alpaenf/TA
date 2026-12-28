@@ -310,12 +310,15 @@
         <main>
             <slot />
         </main>
+
+        <FeedbackOverlay />
     </div>
 </template>
 
 <script setup>
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { computed, ref, watch, onMounted, onUnmounted } from 'vue';
+import FeedbackOverlay from '@/Components/FeedbackOverlay.vue';
 
 const page = usePage();
 const mobileMenuOpen = ref(false);

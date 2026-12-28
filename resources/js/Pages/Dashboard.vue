@@ -775,6 +775,7 @@ import { computed, ref, onMounted, onBeforeUnmount } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import InstallPWAButton from '@/Components/InstallPWAButton.vue';
+import { useEscapeKey } from '@/composables/useFeedback';
 import { Chart, registerables } from 'chart.js';
 
 // Register Chart.js components
@@ -819,6 +820,10 @@ const props = defineProps({
 
 const showModalOperasional = ref(false);
 const processing = ref(false);
+
+useEscapeKey(() => {
+    if (showModalOperasional.value) showModalOperasional.value = false;
+});
 const selectedWilayah = ref('');
 const chartCanvas = ref(null);
 let chartInstance = null;

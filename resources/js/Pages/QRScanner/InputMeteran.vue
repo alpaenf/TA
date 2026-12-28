@@ -518,6 +518,7 @@ import { router } from '@inertiajs/vue3';
 import axios from 'axios';
 import { createWorker } from 'tesseract.js';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import { notify } from '@/composables/useFeedback';
 
 const props = defineProps({
     pelanggan: Object,
@@ -1003,11 +1004,11 @@ async function submitForm() {
             savedTagihan.value = data.tagihan;
             showSuccessModal.value = true;
         } else {
-            alert(data.message || 'Terjadi kesalahan saat menyimpan data.');
+            notify(data.message || 'Terjadi kesalahan saat menyimpan data.', 'error');
         }
     } catch (error) {
         console.error('Error submitting form:', error);
-        alert('Terjadi kesalahan saat menyimpan data.');
+        notify('Terjadi kesalahan saat menyimpan data.', 'error');
     } finally {
         loading.value = false;
     }
@@ -1152,8 +1153,12 @@ function openNativeCameraFallback() {
 }
 
 function handleCameraKeydown(event) {
-    if (event.key === 'Escape' && showCameraModal.value) {
-        closeLiveCamera();
+    if (event.key === 'Escape') {
+        if (showCameraModal.value) {
+            closeLiveCamera();
+        } else if (showSuccessModal.value) {
+            showSuccessModal.value = false;
+        }
     }
 }
 

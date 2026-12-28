@@ -455,6 +455,7 @@ import { ref, computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import axios from 'axios';
+import { notify, useEscapeKey } from '@/composables/useFeedback';
 
 const props = defineProps({
     pembayaranList: {
@@ -543,6 +544,10 @@ const closeDetailModal = () => {
     selectedPembayaran.value = null;
 };
 
+useEscapeKey(() => {
+    if (showDetailModal.value) closeDetailModal();
+});
+
 // Receipt functions
 const downloadPdf = (item) => {
     window.open(`/pembayaran/${item.id}/download-pdf`, '_blank');
@@ -553,14 +558,14 @@ const sendReceipt = async (item) => {
         const response = await axios.post(`/pembayaran/${item.id}/send-receipt`);
         if (response.data.wa_link) {
             window.open(response.data.wa_link, '_blank');
-            alert(`Struk berhasil digenerate!\n\nPelanggan: ${response.data.pelanggan_nama}\nNo. WhatsApp: ${response.data.no_whatsapp}\n\nJendela WhatsApp akan terbuka.`);
+            notify(`Struk siap dikirim ke ${response.data.pelanggan_nama} (${response.data.no_whatsapp}) via WhatsApp.`, 'success', 6000);
         }
     } catch (error) {
         if (error.response?.status === 422) {
-            alert(error.response.data.message || 'Nomor WhatsApp pelanggan tidak tersedia');
+            notify(error.response.data.message || 'Nomor WhatsApp pelanggan tidak tersedia', 'warning');
         } else {
             console.error('Error sending receipt:', error);
-            alert('Terjadi kesalahan saat mengirim struk.');
+            notify('Terjadi kesalahan saat mengirim struk.', 'error');
         }
     }
 };

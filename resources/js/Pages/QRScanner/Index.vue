@@ -391,6 +391,7 @@ import { ref, onMounted, onUnmounted, nextTick } from 'vue';
 import { router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import jsQR from 'jsqr';
+import { notify } from '@/composables/useFeedback';
 
 const videoElement = ref(null);
 const cameraError = ref('');
@@ -778,15 +779,15 @@ const processQRCode = async (qrData) => {
         
         // Handle specific error status
         if (response.status === 419) {
-            alert('Sesi Anda telah berakhir. Silakan refresh halaman dan coba lagi.');
-            setTimeout(() => window.location.reload(), 2000);
+            notify('Sesi Anda telah berakhir. Halaman akan dimuat ulang.', 'warning');
+            setTimeout(() => window.location.reload(), 1500);
             return;
         }
         
         // Handle rate limiting (429)
         if (response.status === 429) {
             const errorData = await response.json().catch(() => ({}));
-            alert(errorData.message || 'Terlalu banyak permintaan. Silakan tunggu beberapa saat.');
+            notify(errorData.message || 'Terlalu banyak permintaan. Silakan tunggu beberapa saat.', 'warning');
             startCamera();
             loading.value = false;
             return;
@@ -802,7 +803,7 @@ const processQRCode = async (qrData) => {
         if (data.success) {
             scannedData.value = data;
         } else {
-            alert(data.message || 'Pelanggan tidak ditemukan.');
+            notify(data.message || 'Pelanggan tidak ditemukan.', 'error');
             startCamera();
         }
     } catch (error) {
@@ -813,7 +814,7 @@ const processQRCode = async (qrData) => {
             ? 'Tidak dapat terhubung ke server. Periksa koneksi internet Anda.'
             : `Terjadi kesalahan saat memproses QR code: ${error.message}`;
         
-        alert(errorMessage);
+        notify(errorMessage, 'error');
         startCamera();
     } finally {
         loading.value = false;

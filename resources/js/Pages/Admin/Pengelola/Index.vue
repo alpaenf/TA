@@ -326,6 +326,10 @@ const closeModal = () => {
     editingUser.value = null;
 };
 
+useEscapeKey(() => {
+    if (showModal.value) closeModal();
+});
+
 const submitUser = () => {
     if (editingUser.value) {
         form.put(route('admin.pengelola.update', editingUser.value.id), {
@@ -338,14 +342,16 @@ const submitUser = () => {
     }
 };
 
-const deleteUser = (user) => {
-    if (confirm(`Yakin ingin menghapus akun ${user.name}?`)) {
+const deleteUser = async (user) => {
+    const ok = await askConfirm(`Yakin ingin menghapus akun ${user.name}?`, { title: 'Hapus Akun Pengelola', danger: true });
+    if (ok) {
         router.delete(route('admin.pengelola.destroy', user.id));
     }
 };
 
 // --- Pagination Logic ---
 import ClientPagination from '@/Components/ClientPagination.vue';
+import { askConfirm, useEscapeKey } from '@/composables/useFeedback';
 
 const currentPage = ref(1);
 const itemsPerPage = 20;

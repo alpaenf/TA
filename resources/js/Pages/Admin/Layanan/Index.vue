@@ -72,13 +72,15 @@
 <script setup>
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { Link, router } from '@inertiajs/vue3';
+import { askConfirm } from '@/composables/useFeedback';
 
 defineProps({
   layanans: Object,
 });
 
-const deleteLayanan = (id) => {
-  if (confirm('Yakin ingin menghapus layanan ini?')) {
+const deleteLayanan = async (id) => {
+  const ok = await askConfirm('Yakin ingin menghapus layanan ini?', { title: 'Hapus Layanan', danger: true });
+  if (ok) {
     router.delete(`/admin/layanan/${id}`);
   }
 };

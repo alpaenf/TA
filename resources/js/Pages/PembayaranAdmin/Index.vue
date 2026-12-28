@@ -203,6 +203,7 @@
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { Link, router } from '@inertiajs/vue3';
 import { ref, computed } from 'vue';
+import { useEscapeKey } from '@/composables/useFeedback';
 
 const props = defineProps({
     pembayaranList: Array,
@@ -212,6 +213,10 @@ const props = defineProps({
 const selectedBulan = ref(props.bulan);
 const showDetailModal = ref(false);
 const selectedPembayaran = ref(null);
+
+useEscapeKey(() => {
+    if (showDetailModal.value) closeDetailModal();
+});
 
 const totalPemasukan = computed(() => {
     return props.pembayaranList.reduce((sum, p) => sum + p.jumlah_bayar, 0);
