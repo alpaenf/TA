@@ -215,13 +215,13 @@
                                         fill="none"
                                         stroke="#1d4ed8"
                                         stroke-width="10"
-                                        :stroke-dasharray="`${aktifPercentage * 2.51} 251`"
-                                        stroke-linecap="round"
+                                        :stroke-dasharray="`${aktifArcLength} 251.33`"
+                                        :stroke-linecap="stats.pelangganNonaktif === 0 ? 'round' : 'butt'"
                                     />
                                 </svg>
                                 <div class="absolute inset-0 flex items-center justify-center">
                                     <div class="text-center">
-                                        <p class="text-3xl font-bold text-gray-900">{{ aktifPercentage }}%</p>
+                                        <p class="text-2xl sm:text-3xl font-bold text-gray-900 tabular-nums">{{ aktifPercentage }}%</p>
                                         <p class="text-sm text-gray-600">Aktif</p>
                                     </div>
                                 </div>
@@ -885,19 +885,35 @@ const submitOperasional = () => {
     });
 };
 
+const computeSafePercent = (part, total) => {
+    if (!total || total <= 0 || !part || part <= 0) return 0;
+    if (part >= total) return 100;
+    const raw = (part / total) * 100;
+    if (raw >= 99.5) {
+        return Math.min(99.9, Number(raw.toFixed(1)));
+    }
+    if (raw < 0.5) {
+        return Math.max(0.1, Number(raw.toFixed(1)));
+    }
+    return Math.round(raw);
+};
+
 const aktifPercentage = computed(() => {
-    if (props.stats.totalPelanggan === 0) return 0;
-    return Math.round((props.stats.pelangganAktif / props.stats.totalPelanggan) * 100);
+    return computeSafePercent(props.stats.pelangganAktif, props.stats.totalPelanggan);
+});
+
+const aktifArcLength = computed(() => {
+    if (!props.stats.totalPelanggan) return 0;
+    const ratio = Math.max(0, Math.min(1, props.stats.pelangganAktif / props.stats.totalPelanggan));
+    return Number((ratio * 251.33).toFixed(2));
 });
 
 const persenPelangganBayar = computed(() => {
-    if (props.stats.pelangganAktif === 0) return 0;
-    return Math.round((props.pembayaran.sudahBayarCount / props.stats.pelangganAktif) * 100);
+    return computeSafePercent(props.pembayaran.sudahBayarCount, props.stats.pelangganAktif);
 });
 
 const persenPembayaran = computed(() => {
-    if (props.pembayaran.totalTagihan === 0) return 0;
-    return Math.round((props.pembayaran.terbayar / props.pembayaran.totalTagihan) * 100);
+    return computeSafePercent(props.pembayaran.terbayar, props.pembayaran.totalTagihan);
 });
 
 const namaBulanSebelumnya = computed(() => {
