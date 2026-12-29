@@ -12,10 +12,24 @@ use Inertia\Inertia;
 class PengelolaController extends Controller
 {
     /**
+     * Pastikan hanya role admin atau pengelola yang dapat mengakses manajemen akun.
+     */
+    private function ensureCanManageUsers(): void
+    {
+        $user = auth()->user();
+
+        if (!$user || !$user->isPengelola()) {
+            abort(403, 'Anda tidak memiliki akses ke halaman manajemen akun pengelola.');
+        }
+    }
+
+    /**
      * Display a listing of the resource.
      */
     public function index(Request $request)
     {
+        $this->ensureCanManageUsers();
+
         $isVerified = $request->session()->has('pengelola_pin_verified');
         
         $users = [];
@@ -43,6 +57,8 @@ class PengelolaController extends Controller
      */
     public function verifyPin(Request $request)
     {
+        $this->ensureCanManageUsers();
+
         $request->validate([
             'pin' => 'required|string',
         ]);
@@ -51,23 +67,12 @@ class PengelolaController extends Controller
 
         // Check if user has a PIN set
         if (!$user->pin) {
-            // If no PIN is set, allow access with default valid pin '123456' or password?
-            // For security, if no PIN is set, maybe we should force them to set one?
-            // Or compare against password?
-            // Let's assume for now we match against the 'pin' column, or if null, maybe a default or fail.
-            // The prompt implies "isi pin sandi". 
-            // If the PIN column is just added and empty, we can't verify.
-            // Let's fallback to verifying password if PIN is null?
-            // Or just fail. 
-            // I'll assume users will update their profile to add a PIN. 
-            // BUT for the first time, how do they get in?
-            // I'll allow "123456" if no pin is set.
             if ($request->pin === '123456') {
-                 $request->session()->put('pengelola_pin_verified', true);
-                 return redirect()->back();
+                $request->session()->put('pengelola_pin_verified', true);
+                return redirect()->back();
             }
-            
-             return back()->withErrors(['pin' => 'PIN salah. (Default: 123456)']);
+
+            return back()->withErrors(['pin' => 'PIN salah.']);
         }
 
         if ($request->pin === $user->pin) {
@@ -83,6 +88,8 @@ class PengelolaController extends Controller
      */
     public function store(Request $request)
     {
+        $this->ensureCanManageUsers();
+
         // Ensure verified
         if (!$request->session()->has('pengelola_pin_verified')) {
             return response()->json(['message' => 'Unauthorized'], 403);
@@ -121,8 +128,10 @@ class PengelolaController extends Controller
      */
     public function update(Request $request, User $user)
     {
-         // Ensure verified
-         if (!$request->session()->has('pengelola_pin_verified')) {
+        $this->ensureCanManageUsers();
+
+        // Ensure verified
+        if (!$request->session()->has('pengelola_pin_verified')) {
             return response()->json(['message' => 'Unauthorized'], 403);
         }
 
@@ -165,8 +174,10 @@ class PengelolaController extends Controller
      */
     public function destroy(Request $request, User $user)
     {
-         // Ensure verified
-         if (!$request->session()->has('pengelola_pin_verified')) {
+        $this->ensureCanManageUsers();
+
+        // Ensure verified
+        if (!$request->session()->has('pengelola_pin_verified')) {
             return response()->json(['message' => 'Unauthorized'], 403);
         }
 

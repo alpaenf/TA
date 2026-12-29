@@ -693,6 +693,9 @@ const isScanningOCR = ref(false);
 const ocrProgress = ref(0);
 const ocrConfidence = ref(null);
 const ocrTextExtracted = ref('');
+const ocrRawValue = ref(null);
+const ocrEngineUsed = ref('');
+const ocrElapsedMs = ref(null);
 const ocrBlackDigits = ref('');
 const ocrRedDigits = ref('');
 const ocrDigitMode = ref('all');
@@ -1047,9 +1050,13 @@ async function runOCRScan() {
     ocrProgress.value = 18;
     ocrConfidence.value = null;
     ocrTextExtracted.value = '';
+    ocrRawValue.value = null;
+    ocrEngineUsed.value = '';
+    ocrElapsedMs.value = null;
     ocrError.value = '';
     ocrStatusText.value = 'Menyesuaikan ketajaman & kontras foto...';
     startOcrProgressTicker();
+    const ocrStartedAt = performance.now();
 
     let base64Data = null;
     try {
@@ -1118,6 +1125,9 @@ async function runOCRScan() {
         if (response.ok && json?.success && json.value !== undefined && json.value !== null) {
             ocrProgress.value = 100;
             ocrConfidence.value = json.confidence || 95;
+            ocrRawValue.value = json.value;
+            ocrEngineUsed.value = json.engine || 'vision-ai';
+            ocrElapsedMs.value = Math.round(performance.now() - ocrStartedAt);
             ocrTextExtracted.value = `${json.value} (${json.engine || 'AI'})`;
             ocrBlackDigits.value = json.black_digits || '';
             ocrRedDigits.value = json.red_digits || '';
@@ -1146,6 +1156,9 @@ async function runOCRScan() {
         if (localResult && localResult.value !== null) {
             ocrProgress.value = 100;
             ocrConfidence.value = localResult.confidence;
+            ocrRawValue.value = localResult.value;
+            ocrEngineUsed.value = localResult.engine || 'tesseract-browser';
+            ocrElapsedMs.value = Math.round(performance.now() - ocrStartedAt);
             ocrTextExtracted.value = `${localResult.value} (${localResult.engine})`;
             form.value.meteran_sesudah = localResult.value;
             return;
@@ -1161,6 +1174,9 @@ async function runOCRScan() {
             if (localResult && localResult.value !== null) {
                 ocrProgress.value = 100;
                 ocrConfidence.value = localResult.confidence;
+                ocrRawValue.value = localResult.value;
+                ocrEngineUsed.value = localResult.engine || 'tesseract-browser';
+                ocrElapsedMs.value = Math.round(performance.now() - ocrStartedAt);
                 ocrTextExtracted.value = `${localResult.value} (${localResult.engine})`;
                 form.value.meteran_sesudah = localResult.value;
                 return;
@@ -1234,6 +1250,15 @@ async function submitForm() {
         if (ocrConfidence.value !== null) {
             formData.append('ocr_confidence', String(ocrConfidence.value));
         }
+        if (ocrRawValue.value !== null && ocrRawValue.value !== '') {
+            formData.append('ocr_raw_value', String(ocrRawValue.value));
+        }
+        if (ocrEngineUsed.value) {
+            formData.append('ocr_engine', ocrEngineUsed.value);
+        }
+        if (ocrElapsedMs.value !== null) {
+            formData.append('ocr_elapsed_ms', String(ocrElapsedMs.value));
+        }
         if (fotoMeteranFile.value) {
             formData.append('foto_meteran', fotoMeteranFile.value);
         }
@@ -1284,6 +1309,9 @@ async function setCapturedFile(rawFile, autoScan = true, alreadyCropped = false,
     ocrError.value = '';
     ocrConfidence.value = null;
     ocrTextExtracted.value = '';
+    ocrRawValue.value = null;
+    ocrEngineUsed.value = '';
+    ocrElapsedMs.value = null;
 
     if (fotoMeteranPreview.value) {
         URL.revokeObjectURL(fotoMeteranPreview.value);
@@ -1391,6 +1419,9 @@ function clearFotoMeteran() {
     cachedOcrBase64 = null;
     ocrConfidence.value = null;
     ocrTextExtracted.value = '';
+    ocrRawValue.value = null;
+    ocrEngineUsed.value = '';
+    ocrElapsedMs.value = null;
     ocrBlackDigits.value = '';
     ocrRedDigits.value = '';
     ocrDigitMode.value = 'all';

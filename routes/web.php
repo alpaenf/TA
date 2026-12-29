@@ -18,17 +18,13 @@ use Illuminate\Support\Facades\Route;
 // Public routes
 Route::get('/', [HomeController::class, 'index'])->name('home')->middleware('guest.redirect');
 Route::get('/download-pdf/{id}', [HomeController::class, 'downloadPdf'])->name('pelanggan.pdf');
-Route::get('/pelanggan/{id}/download-qr', [QRScannerController::class, 'downloadQR'])->name('pelanggan.download-qr');
-Route::get('/pelanggan/{id}/download-qr-image', [QRScannerController::class, 'downloadQRImage'])->name('pelanggan.download-qr-image');
 Route::get('/pembayaran/{id}', [HomeController::class, 'pembayaran'])->name('pembayaran.public');
 Route::post('/konfirmasi-pembayaran', [HomeController::class, 'konfirmasiPembayaran'])->name('konfirmasi.pembayaran');
 
 // Public API endpoints (with rate limiting to prevent abuse)
 Route::middleware('api.rate.limit')->group(function () {
     // API untuk refresh CSRF token (untuk PWA)
-    Route::get('/api/csrf-token', function () {
-        return response()->json(['token' => csrf_token()]);
-    });
+    Route::get('/api/csrf-token', [AuthController::class, 'csrfToken']);
 
     // API routes for landing page (public)
     Route::get('/api/berita', [BeritaController::class, 'getPublished']);
@@ -66,12 +62,12 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/api/qr-scanner/check-anomaly', [QRScannerController::class, 'checkAnomaly'])->name('qr-scanner.check-anomaly');
     Route::get('/api/qr-scanner/last-meteran/{pelangganId}/{bulan}', [QRScannerController::class, 'getLastMeteran'])->name('qr-scanner.last-meteran');
     Route::post('/api/ocr/read-meter', [OCRController::class, 'readMeter'])->name('ocr.read-meter');
+    Route::get('/pelanggan/{id}/download-qr', [QRScannerController::class, 'downloadQR'])->name('pelanggan.download-qr');
+    Route::get('/pelanggan/{id}/download-qr-image', [QRScannerController::class, 'downloadQRImage'])->name('pelanggan.download-qr-image');
 
+    // QR Code Bulk Preview & Download PDF
     Route::get('/qr-code/bulk-preview', [QRCodeBulkController::class, 'preview'])->name('qr-code.bulk-preview');
     Route::get('/qr-code/bulk-download-pdf', [QRCodeBulkController::class, 'downloadPDF'])->name('qr-code.bulk-download-pdf');
-    
-    // QR Code Bulk Preview & Print
-    Route::get('/qr-code/bulk-preview', [QRCodeBulkController::class, 'preview'])->name('qr-code.bulk-preview');
     
     // CRUD Pelanggan
     Route::get('/pelanggan/create', [HomeController::class, 'createPelanggan'])->name('pelanggan.create');
@@ -112,11 +108,10 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/laporan/update-operasional', [HomeController::class, 'updateBiayaOperasional'])->name('laporan.update-operasional');
     Route::get('/laporan/export-excel', [\App\Http\Controllers\LaporanController::class, 'exportExcel'])->name('laporan.export-excel');
     Route::get('/laporan/export-pdf', [\App\Http\Controllers\LaporanController::class, 'exportPdf'])->name('laporan.export-pdf');
+    Route::get('/laporan/export-evaluasi-ocr', [QRScannerController::class, 'exportEvaluasiOcr'])->name('laporan.export-evaluasi-ocr');
     
     // Landing Page Management Dashboard (unified admin interface)
-    Route::get('/admin/landing-page', function () {
-        return inertia('Admin/Dashboard');
-    })->name('admin.dashboard');
+    Route::inertia('/admin/landing-page', 'Admin/Dashboard')->name('admin.dashboard');
     
     // API Routes untuk dashboard (tanpa prefix admin)
     // Berita
@@ -156,9 +151,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/admin/gaji-penarik', [\App\Http\Controllers\Admin\GajiPenarikController::class, 'index'])->name('admin.gaji-penarik');
 
     // FAQ Management (merged into Landing Page)
-    Route::get('/admin/faqs', function () {
-        return redirect('/admin/landing-page');
-    })->name('admin.faqs');
+    Route::redirect('/admin/faqs', '/admin/landing-page')->name('admin.faqs');
     Route::get('/api/admin/faqs', [\App\Http\Controllers\Admin\FaqController::class, 'getAll'])->name('admin.faqs.all');
     Route::post('/faqs', [\App\Http\Controllers\Admin\FaqController::class, 'store'])->name('faqs.store');
     Route::put('/faqs/{faq}', [\App\Http\Controllers\Admin\FaqController::class, 'update'])->name('faqs.update');
@@ -166,9 +159,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/faqs/reorder', [\App\Http\Controllers\Admin\FaqController::class, 'reorder'])->name('faqs.reorder');
     
     // Informasi Tarif Management (merged into Landing Page)
-    Route::get('/admin/informasi-tarif', function () {
-        return redirect('/admin/landing-page');
-    })->name('admin.informasi-tarif');
+    Route::redirect('/admin/informasi-tarif', '/admin/landing-page')->name('admin.informasi-tarif');
     Route::get('/api/admin/informasi-tarif', [\App\Http\Controllers\Admin\InformasiTarifController::class, 'getAll'])->name('admin.informasi-tarif.all');
     Route::post('/informasi-tarif', [\App\Http\Controllers\Admin\InformasiTarifController::class, 'store'])->name('informasi-tarif.store');
     Route::put('/informasi-tarif/{informasiTarif}', [\App\Http\Controllers\Admin\InformasiTarifController::class, 'update'])->name('informasi-tarif.update');

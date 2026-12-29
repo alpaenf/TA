@@ -88,4 +88,12 @@ class AuthController extends Controller
 
         return redirect()->route('home');
     }
+
+    /**
+     * Return fresh CSRF token for PWA / AJAX retry
+     */
+    public function csrfToken()
+    {
+        return response()->json(['token' => csrf_token()]);
+    }
 }

@@ -263,6 +263,9 @@ class QRScannerController extends Controller
             'ada_abunemen' => 'nullable|boolean',
             'foto_meteran' => 'nullable|image|mimes:jpg,jpeg,png,gif,webp|max:5120',
             'ocr_confidence' => 'nullable|numeric',
+            'ocr_raw_value' => 'nullable|numeric|min:0',
+            'ocr_engine' => 'nullable|string|max:100',
+            'ocr_elapsed_ms' => 'nullable|integer|min:0|max:600000',
             'keterangan' => 'nullable|string',
         ]);
         
@@ -402,6 +405,8 @@ class QRScannerController extends Controller
             }
             
             DB::commit();
+
+            $this->logOcrEvaluation($pelanggan, $tagihan, $request);
             
             $fotoPath = $tagihan->foto_meteran ?? $tagihan->bukti_transfer ?? null;
 
@@ -545,6 +550,123 @@ class QRScannerController extends Controller
             'meteran_terakhir' => $tagihanTerakhir ? $tagihanTerakhir->meteran_sesudah : 0,
             'bulan_terakhir' => $tagihanTerakhir ? $tagihanTerakhir->bulan : null,
         ]);
+    }
+
+    /**
+     * Unduh rekap CSV evaluasi OCR & Isolation Forest untuk analisis Bab IV skripsi.
+     */
+    public function exportEvaluasiOcr()
+    {
+        $user = auth()->user();
+        if (!$user || !$user->isPengelola()) {
+            abort(403, 'Hanya admin dan pengelola yang dapat mengunduh data evaluasi OCR.');
+        }
+
+        $csvPath = storage_path('logs/ocr-evaluasi.csv');
+        $fileName = 'evaluasi-ocr-skripsi-' . now()->format('Y-m-d') . '.csv';
+
+        if (!file_exists($csvPath)) {
+            $header = implode(',', [
+                'timestamp',
+                'id_pelanggan',
+                'wilayah',
+                'bulan',
+                'meteran_sebelum',
+                'ocr_raw_value',
+                'meteran_sesudah_final',
+                'ocr_exact_match',
+                'ocr_confidence',
+                'ocr_engine',
+                'ocr_elapsed_ms',
+                'pemakaian_kubik',
+                'anomaly_score',
+                'status_validasi',
+                'petugas',
+            ]) . "\n";
+
+            return response($header, 200, [
+                'Content-Type' => 'text/csv; charset=UTF-8',
+                'Content-Disposition' => 'attachment; filename="' . $fileName . '"',
+            ]);
+        }
+
+        return response()->download($csvPath, $fileName, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    /**
+     * Catat setiap hasil pencatatan meter (OCR vs final petugas + Isolation Forest) ke CSV evaluasi.
+     */
+    private function logOcrEvaluation(Pelanggan $pelanggan, TagihanBulanan $tagihan, Request $request): void
+    {
+        try {
+            $csvPath = storage_path('logs/ocr-evaluasi.csv');
+            $dir = dirname($csvPath);
+            if (!is_dir($dir)) {
+                mkdir($dir, 0755, true);
+            }
+
+            $isNewFile = !file_exists($csvPath) || filesize($csvPath) === 0;
+            $handle = fopen($csvPath, 'a');
+            if ($handle === false) {
+                return;
+            }
+
+            if (flock($handle, LOCK_EX)) {
+                if ($isNewFile) {
+                    fputcsv($handle, [
+                        'timestamp',
+                        'id_pelanggan',
+                        'wilayah',
+                        'bulan',
+                        'meteran_sebelum',
+                        'ocr_raw_value',
+                        'meteran_sesudah_final',
+                        'ocr_exact_match',
+                        'ocr_confidence',
+                        'ocr_engine',
+                        'ocr_elapsed_ms',
+                        'pemakaian_kubik',
+                        'anomaly_score',
+                        'status_validasi',
+                        'petugas',
+                    ]);
+                }
+
+                $ocrRaw = $request->input('ocr_raw_value');
+                $exactMatch = '';
+                if ($ocrRaw !== null && $ocrRaw !== '') {
+                    $exactMatch = ((float) $ocrRaw === (float) $tagihan->meteran_sesudah) ? '1' : '0';
+                }
+
+                fputcsv($handle, [
+                    now()->format('Y-m-d H:i:s'),
+                    $pelanggan->id_pelanggan,
+                    $pelanggan->wilayah ?? '',
+                    $tagihan->bulan,
+                    $tagihan->meteran_sebelum,
+                    $ocrRaw ?? '',
+                    $tagihan->meteran_sesudah,
+                    $exactMatch,
+                    $tagihan->ocr_confidence ?? '',
+                    $request->input('ocr_engine', ''),
+                    $request->input('ocr_elapsed_ms', ''),
+                    $tagihan->pemakaian_kubik,
+                    $tagihan->anomaly_score ?? '',
+                    $tagihan->status_validasi ?? 'NORMAL',
+                    auth()->user()?->name ?? '',
+                ]);
+
+                flock($handle, LOCK_UN);
+            }
+
+            fclose($handle);
+        } catch (\Throwable $e) {
+            Log::warning('Gagal menulis log evaluasi OCR CSV', [
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 
     private function resolveTagihanFotoColumn(): ?string
