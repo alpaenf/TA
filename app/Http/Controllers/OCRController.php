@@ -347,9 +347,9 @@ class OCRController extends Controller
             } else {
                 $status = $resp->status();
                 if ($status === 429) {
-                    $this->cachePut($cooldownKey, true, 120);
+                    $this->cachePut($cooldownKey, true, 60);
                 } elseif ($status === 503) {
-                    $this->cachePut($cooldownKey, true, 30);
+                    $this->cachePut($cooldownKey, true, 8);
                 }
                 Log::warning("Gemini ({$targetModel}) HTTP error: {$status} - " . $resp->body());
                 $errors[] = "{$targetModel}: HTTP {$status}";
