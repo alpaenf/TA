@@ -840,14 +840,17 @@ class HomeController extends Controller
             'status_aktif' => 'boolean',
         ]);
         
+        // Penarik dibatasi menambah pelanggan di wilayah tugasnya sendiri
+        $user = auth()->user();
+        if ($user && $user->isPenarik() && $user->hasWilayah()) {
+            $validated['wilayah'] = $user->getWilayah();
+        }
+
         // Handle foto rumah upload
         if ($request->hasFile('foto_rumah')) {
             $path = $request->file('foto_rumah')->store('foto_rumah', 'public');
             $validated['foto_rumah'] = $path;
         }
-        
-        // Debug: Log kategori yang diterima
-        \Log::info('Kategori received:', ['kategori' => $request->kategori, 'validated' => $validated['kategori']]);
         
         Pelanggan::create($validated);
         
@@ -856,12 +859,15 @@ class HomeController extends Controller
     
     public function editPelanggan(Pelanggan $pelanggan)
     {
+        $this->ensurePelangganWilayahAccess($pelanggan);
+        $isPenarik = auth()->user()?->isPenarik() ?? false;
+
         return Inertia::render('Pelanggan/Edit', [
             'pelanggan' => [
                 'id' => $pelanggan->id,
                 'id_pelanggan' => $pelanggan->id_pelanggan,
                 'nama_pelanggan' => $pelanggan->nama_pelanggan,
-                'nik' => $pelanggan->nik,
+                'nik' => $isPenarik ? PrivacyHelper::maskNik($pelanggan->nik) : $pelanggan->nik,
                 'no_whatsapp' => $pelanggan->no_whatsapp,
                 'rt' => $pelanggan->rt,
                 'rw' => $pelanggan->rw,
@@ -879,6 +885,8 @@ class HomeController extends Controller
     
     public function updatePelanggan(Request $request, Pelanggan $pelanggan)
     {
+        $this->ensurePelangganWilayahAccess($pelanggan);
+
         $validated = $request->validate([
             'id_pelanggan' => 'required|string|max:50|unique:pelanggan,id_pelanggan,' . $pelanggan->id,
             'nama_pelanggan' => 'required|string|max:255',
@@ -894,6 +902,17 @@ class HomeController extends Controller
             'foto_rumah' => 'nullable|image|mimes:jpeg,jpg,png|max:2048',
             'status_aktif' => 'boolean',
         ]);
+
+        // Penarik tidak boleh memindah pelanggan ke wilayah lain atau menimpa NIK dengan nilai tersamarkan
+        $user = auth()->user();
+        if ($user && $user->isPenarik()) {
+            if ($user->hasWilayah()) {
+                $validated['wilayah'] = $user->getWilayah();
+            }
+            if (isset($validated['nik']) && str_contains((string) $validated['nik'], '*')) {
+                unset($validated['nik']);
+            }
+        }
         
         // Handle foto rumah upload
         if ($request->hasFile('foto_rumah')) {
@@ -920,6 +939,8 @@ class HomeController extends Controller
             return redirect()->route('cek-pelanggan')->with('success', 'Pelanggan sudah terhapus.');
         }
 
+        $this->ensurePelangganWilayahAccess($pelanggan);
+
         // Hapus pembayaran dan tagihan terkait terlebih dahulu untuk menghindari constraint error
         $pelanggan->pembayarans()->delete();
         $pelanggan->tagihanBulanan()->delete();
@@ -929,6 +950,18 @@ class HomeController extends Controller
         return redirect()->route('cek-pelanggan')->with('success', 'Pelanggan berhasil dihapus!');
     }
     
+    private function ensurePelangganWilayahAccess(Pelanggan $pelanggan): void
+    {
+        $user = auth()->user();
+        if ($user && $user->isPenarik() && $user->hasWilayah()) {
+            $userWilayah = WilayahHelper::normalize($user->getWilayah());
+            $pelangganWilayah = WilayahHelper::normalize($pelanggan->wilayah);
+            if ($pelangganWilayah !== $userWilayah) {
+                abort(403, 'Anda tidak memiliki akses ke data pelanggan di luar wilayah tugas Anda.');
+            }
+        }
+    }
+
     public function peta(Request $request)
     {
         // Ambil lokasi dari database

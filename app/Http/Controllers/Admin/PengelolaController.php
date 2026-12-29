@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
@@ -64,21 +65,36 @@ class PengelolaController extends Controller
         ]);
 
         $user = auth()->user();
+        $rateKey = 'pengelola-pin:' . $user->id . ':' . $request->ip();
 
-        // Check if user has a PIN set
-        if (!$user->pin) {
-            if ($request->pin === '123456') {
-                $request->session()->put('pengelola_pin_verified', true);
-                return redirect()->back();
-            }
-
-            return back()->withErrors(['pin' => 'PIN salah.']);
+        if (RateLimiter::tooManyAttempts($rateKey, 5)) {
+            $seconds = RateLimiter::availableIn($rateKey);
+            return back()->withErrors([
+                'pin' => "Terlalu banyak percobaan PIN. Coba lagi dalam {$seconds} detik.",
+            ]);
         }
 
-        if ($request->pin === $user->pin) {
+        $inputPin = (string) $request->pin;
+        $isValid = false;
+
+        if (!$user->pin) {
+            $isValid = hash_equals('123456', $inputPin);
+        } elseif (str_starts_with($user->pin, '$2y$') || str_starts_with($user->pin, '$2a$') || str_starts_with($user->pin, '$argon2')) {
+            $isValid = Hash::check($inputPin, $user->pin);
+        } elseif (hash_equals((string) $user->pin, $inputPin)) {
+            $isValid = true;
+            // Upgrade otomatis PIN lama ke format hash bcrypt
+            $user->pin = Hash::make($inputPin);
+            $user->save();
+        }
+
+        if ($isValid) {
+            RateLimiter::clear($rateKey);
             $request->session()->put('pengelola_pin_verified', true);
             return redirect()->back();
         }
+
+        RateLimiter::hit($rateKey, 60);
 
         return back()->withErrors(['pin' => 'PIN salah.']);
     }
@@ -116,7 +132,7 @@ class PengelolaController extends Controller
             'password' => Hash::make($validated['password']),
             'role' => $validated['role'],
             'wilayah' => $validated['wilayah'] ?? null,
-            'pin' => $validated['pin'],
+            'pin' => !empty($validated['pin']) ? Hash::make($validated['pin']) : null,
             'ukuran_kertas' => $validated['ukuran_kertas'] ?? '80',
         ]);
 
@@ -160,8 +176,8 @@ class PengelolaController extends Controller
             $user->password = Hash::make($validated['password']);
         }
         
-        if ($validated['pin']) {
-            $user->pin = $validated['pin'];
+        if (!empty($validated['pin'])) {
+            $user->pin = Hash::make($validated['pin']);
         }
 
         $user->save();

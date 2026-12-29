@@ -27,6 +27,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'guest.redirect' => \App\Http\Middleware\RedirectIfAuthenticated::class,
             'qr.rate.limit' => \App\Http\Middleware\QRScanRateLimiter::class,
             'api.rate.limit' => \App\Http\Middleware\ApiRateLimiter::class,
+            'role' => \App\Http\Middleware\EnsureRole::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

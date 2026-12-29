@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Helpers\WilayahHelper;
 use App\Models\Pelanggan;
 use App\Models\Pembayaran;
 use Illuminate\Http\Request;
@@ -99,6 +100,7 @@ class PembayaranController extends Controller
     public function index($pelangganId)
     {
         $pelanggan = Pelanggan::findOrFail($pelangganId);
+        $this->ensurePelangganWilayahAccess($pelanggan);
         $pembayarans = Pembayaran::where('pelanggan_id', $pelangganId)
             ->orderBy('bulan_bayar', 'desc')
             ->get()
@@ -180,6 +182,9 @@ class PembayaranController extends Controller
 
     public function store(Request $request, $pelangganId)
     {
+        $pelangganTarget = Pelanggan::findOrFail($pelangganId);
+        $this->ensurePelangganWilayahAccess($pelangganTarget);
+
         // Normalize keterangan jadi uppercase sebelum validation
         if ($request->has('keterangan')) {
             $request->merge([
@@ -481,7 +486,8 @@ class PembayaranController extends Controller
             'keterangan' => 'nullable|string|max:500',
         ]);
 
-        $pembayaran = Pembayaran::findOrFail($id);
+        $pembayaran = Pembayaran::with('pelanggan')->findOrFail($id);
+        $this->ensurePelangganWilayahAccess($pembayaran->pelanggan);
         
         $pembayaran->update([
             'tanggal_bayar' => $validated['tanggal_bayar'],
@@ -503,7 +509,8 @@ class PembayaranController extends Controller
 
     public function destroy($id)
     {
-        $pembayaran = Pembayaran::findOrFail($id);
+        $pembayaran = Pembayaran::with('pelanggan')->findOrFail($id);
+        $this->ensurePelangganWilayahAccess($pembayaran->pelanggan);
         
         // Update status_bayar di tagihan_bulanan kembali ke BELUM_BAYAR
         $tagihan = \App\Models\TagihanBulanan::where('pelanggan_id', $pembayaran->pelanggan_id)
@@ -526,6 +533,7 @@ class PembayaranController extends Controller
     public function sendReceipt($id)
     {
         $pembayaran = Pembayaran::with('pelanggan')->findOrFail($id);
+        $this->ensurePelangganWilayahAccess($pembayaran->pelanggan);
         
         if (!$pembayaran->pelanggan) {
             return response()->json([
@@ -729,6 +737,7 @@ class PembayaranController extends Controller
     public function getReceiptLink($id)
     {
         $pembayaran = Pembayaran::with('pelanggan')->findOrFail($id);
+        $this->ensurePelangganWilayahAccess($pembayaran->pelanggan);
         
         if (!$pembayaran->pelanggan) {
             return response()->json([
@@ -749,6 +758,7 @@ class PembayaranController extends Controller
     public function downloadPdf($id)
     {
         $pembayaran = Pembayaran::with('pelanggan')->findOrFail($id);
+        $this->ensurePelangganWilayahAccess($pembayaran->pelanggan);
         
         if (!$pembayaran->pelanggan) {
             abort(404, 'Data pelanggan tidak ditemukan');
@@ -802,6 +812,7 @@ class PembayaranController extends Controller
     public function printData($id)
     {
         $pembayaran = Pembayaran::with('pelanggan')->findOrFail($id);
+        $this->ensurePelangganWilayahAccess($pembayaran->pelanggan);
         if (!$pembayaran->pelanggan) abort(404);
 
         return response()->json([
@@ -824,9 +835,26 @@ class PembayaranController extends Controller
         ]);
     }
 
+    private function ensurePelangganWilayahAccess(?Pelanggan $pelanggan): void
+    {
+        if (!$pelanggan) {
+            return;
+        }
+
+        $user = auth()->user();
+        if ($user && $user->isPenarik() && $user->hasWilayah()) {
+            $userWilayah = WilayahHelper::normalize($user->getWilayah());
+            $pelangganWilayah = WilayahHelper::normalize($pelanggan->wilayah);
+            if ($pelangganWilayah !== $userWilayah) {
+                abort(403, 'Anda tidak memiliki akses ke pembayaran pelanggan di luar wilayah tugas Anda.');
+            }
+        }
+    }
+
     public function printReceipt($id)
     {
         $pembayaran = Pembayaran::with('pelanggan')->findOrFail($id);
+        $this->ensurePelangganWilayahAccess($pembayaran->pelanggan);
         
         if (!$pembayaran->pelanggan) {
             abort(404, 'Data pelanggan tidak ditemukan');

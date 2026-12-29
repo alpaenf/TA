@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Helpers\WilayahHelper;
 use App\Models\TagihanBulanan;
 use App\Models\Pelanggan;
 use App\Models\Pembayaran;
@@ -149,6 +150,7 @@ class TagihanBulananController extends Controller
         
         // Cek pelanggan kategori
         $pelanggan = Pelanggan::findOrFail($validated['pelanggan_id']);
+        $this->ensurePelangganWilayahAccess($pelanggan);
         
         // Set default values jika tidak ada di request
         if (!isset($validated['tarif_per_kubik'])) {
@@ -340,7 +342,8 @@ class TagihanBulananController extends Controller
 
     public function approveKonfirmasi($id)
     {
-        $tagihan = TagihanBulanan::findOrFail($id);
+        $tagihan = TagihanBulanan::with('pelanggan')->findOrFail($id);
+        $this->ensurePelangganWilayahAccess($tagihan->pelanggan);
 
         // Buat pembayaran otomatis dengan data meteran dari tagihan
         Pembayaran::create([
@@ -369,7 +372,8 @@ class TagihanBulananController extends Controller
 
     public function rejectKonfirmasi(Request $request, $id)
     {
-        $tagihan = TagihanBulanan::findOrFail($id);
+        $tagihan = TagihanBulanan::with('pelanggan')->findOrFail($id);
+        $this->ensurePelangganWilayahAccess($tagihan->pelanggan);
 
         $tagihan->status_konfirmasi = 'rejected';
         $tagihan->catatan_admin = $request->input('catatan');
@@ -413,6 +417,7 @@ class TagihanBulananController extends Controller
     public function getByPelangganBulan($pelangganId, $bulan)
     {
         $pelanggan = \App\Models\Pelanggan::find($pelangganId);
+        $this->ensurePelangganWilayahAccess($pelanggan);
         $isSosial = $pelanggan && $pelanggan->kategori === 'sosial';
 
         $tagihan = TagihanBulanan::where('pelanggan_id', $pelangganId)
@@ -497,8 +502,27 @@ class TagihanBulananController extends Controller
      * Get list tunggakan yang belum lunas untuk pelanggan
      * API endpoint untuk cicilan tunggakan
      */
+    private function ensurePelangganWilayahAccess(?Pelanggan $pelanggan): void
+    {
+        if (!$pelanggan) {
+            return;
+        }
+
+        $user = auth()->user();
+        if ($user && $user->isPenarik() && $user->hasWilayah()) {
+            $userWilayah = WilayahHelper::normalize($user->getWilayah());
+            $pelangganWilayah = WilayahHelper::normalize($pelanggan->wilayah);
+            if ($pelangganWilayah !== $userWilayah) {
+                abort(403, 'Anda tidak memiliki akses ke tagihan pelanggan di luar wilayah tugas Anda.');
+            }
+        }
+    }
+
     public function getTunggakanByPelanggan($pelangganId)
     {
+        $pelanggan = Pelanggan::find($pelangganId);
+        $this->ensurePelangganWilayahAccess($pelanggan);
+
         try {
             $tunggakan = TagihanBulanan::with('pelanggan')
                 ->where('pelanggan_id', $pelangganId)

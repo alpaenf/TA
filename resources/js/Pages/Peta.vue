@@ -519,6 +519,21 @@ const statusFilter = ref('all');
 const rtFilter = ref('');
 const rwFilter = ref('');
 
+const escapeHtml = (value) => String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+const safeExternalUrl = (url) => {
+    const raw = String(url || '').trim();
+    if (/^https?:\/\//i.test(raw)) {
+        return escapeHtml(raw);
+    }
+    return '#';
+};
+
 onMounted(() => {
     // Tunggu sebentar untuk pastikan DOM ready
     setTimeout(() => {
@@ -580,7 +595,7 @@ const initMap = () => {
     const kantorMarker = L.marker([props.kantor.lat, props.kantor.lng], { icon: kantorIcon }).addTo(map);
     kantorMarker.bindPopup(`
         <div style="min-width: 200px;">
-            <h3 style="font-weight: bold; margin-bottom: 8px; font-size: 16px;">${props.kantor.name}</h3>
+            <h3 style="font-weight: bold; margin-bottom: 8px; font-size: 16px;">${escapeHtml(props.kantor.name)}</h3>
             <p style="margin-bottom: 8px; color: #666; font-size: 14px;">Sekretariat KP-SPAMS Desa</p>
             <a href="https://www.google.com/maps?q=${props.kantor.lat},${props.kantor.lng}" 
                target="_blank" 
@@ -607,7 +622,7 @@ const initMap = () => {
         const marker = L.marker([sumber.lat, sumber.lng], { icon: sumberAirIcon }).addTo(map);
         marker.bindPopup(`
             <div style="min-width: 200px;">
-                <h3 style="font-weight: bold; margin-bottom: 8px; font-size: 16px;">${sumber.name}</h3>
+                <h3 style="font-weight: bold; margin-bottom: 8px; font-size: 16px;">${escapeHtml(sumber.name)}</h3>
                 <p style="margin-bottom: 8px; color: #666; font-size: 14px;">Sumber air untuk distribusi KP-SPAMS</p>
                 <a href="https://www.google.com/maps?q=${sumber.lat},${sumber.lng}" 
                    target="_blank" 
@@ -635,7 +650,7 @@ const initMap = () => {
         const marker = L.marker([bronscap.lat, bronscap.lng], { icon: bronscapIcon }).addTo(map);
         marker.bindPopup(`
             <div style="min-width: 200px;">
-                <h3 style="font-weight: bold; margin-bottom: 8px; font-size: 16px;">${bronscap.name}</h3>
+                <h3 style="font-weight: bold; margin-bottom: 8px; font-size: 16px;">${escapeHtml(bronscap.name)}</h3>
                 <p style="margin-bottom: 8px; color: #666; font-size: 14px;">Bronscap untuk sistem distribusi air</p>
                 <a href="https://www.google.com/maps?q=${bronscap.lat},${bronscap.lng}" 
                    target="_blank" 
@@ -663,7 +678,7 @@ const initMap = () => {
         const marker = L.marker([reservoir.lat, reservoir.lng], { icon: reservoirIcon }).addTo(map);
         marker.bindPopup(`
             <div style="min-width: 200px;">
-                <h3 style="font-weight: bold; margin-bottom: 8px; font-size: 16px;">${reservoir.name}</h3>
+                <h3 style="font-weight: bold; margin-bottom: 8px; font-size: 16px;">${escapeHtml(reservoir.name)}</h3>
                 <p style="margin-bottom: 8px; color: #666; font-size: 14px;">Reservoir untuk penyimpanan air</p>
                 <a href="https://www.google.com/maps?q=${reservoir.lat},${reservoir.lng}" 
                    target="_blank" 
@@ -738,14 +753,14 @@ const renderPelangganMarkers = () => {
         const statusBadge = pelanggan.status_aktif 
             ? '<span style="background-color: #dcfce7; color: #166534; padding: 2px 8px; border-radius: 12px; font-size: 12px; font-weight: 600;">Aktif</span>'
             : '<span style="background-color: #fee2e2; color: #991b1b; padding: 2px 8px; border-radius: 12px; font-size: 12px; font-weight: 600;">Nonaktif</span>';
-        const mapsUrl = mapsHref(pelanggan);
+        const mapsUrl = safeExternalUrl(mapsHref(pelanggan));
         
-        // Bind popup SEBELUM event listener
+        // Bind popup sebelum event listener
         marker.bindPopup(`
             <div style="min-width: 220px;">
-                <h3 style="font-weight: bold; margin-bottom: 4px; font-size: 16px;">${pelanggan.nama_pelanggan}</h3>
-                <p style="margin-bottom: 4px; color: #666; font-size: 13px;">ID: ${pelanggan.id_pelanggan}</p>
-                ${rtRw ? `<p style=\"margin-bottom: 8px; color: #666; font-size: 13px;\">${rtRw}</p>` : ''}
+                <h3 style="font-weight: bold; margin-bottom: 4px; font-size: 16px;">${escapeHtml(pelanggan.nama_pelanggan)}</h3>
+                <p style="margin-bottom: 4px; color: #666; font-size: 13px;">ID: ${escapeHtml(pelanggan.id_pelanggan)}</p>
+                ${rtRw ? `<p style=\"margin-bottom: 8px; color: #666; font-size: 13px;\">${escapeHtml(rtRw)}</p>` : ''}
                 <div style="margin-bottom: 8px;">${statusBadge}</div>
                 <a href="${mapsUrl}" target="_blank" rel="noopener noreferrer" style="display: inline-flex; align-items: center; color: #2563eb; font-weight: 600; text-decoration: none; font-size: 14px;">
                     <svg style="width: 16px; height: 16px; margin-right: 4px;" fill="currentColor" viewBox="0 0 20 20">
