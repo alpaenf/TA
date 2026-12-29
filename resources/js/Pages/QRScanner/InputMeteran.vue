@@ -120,70 +120,43 @@
 
                         <!-- Preview Foto & Status Pembacaan OCR -->
                         <div v-if="fotoMeteranPreview" class="rounded-lg border border-slate-200 bg-slate-50 p-3 sm:p-4 space-y-3">
-                            <!-- Mode Scanning: Panggung 3D Optical Scan + Roda Odometer Mekanik -->
-                            <div v-if="isScanningOCR" aria-live="polite" class="space-y-3">
-                                <div class="ocr-stage-perspective">
-                                    <div class="ocr-stage-card relative rounded-xl overflow-hidden bg-slate-900 border border-slate-700 shadow-lg">
-                                        <div class="relative aspect-[16/7] w-full bg-slate-950 overflow-hidden">
-                                            <img
-                                                :src="fotoMeteranPreview"
-                                                alt="Memindai angka meteran air"
-                                                width="640"
-                                                height="280"
-                                                class="w-full h-full object-cover opacity-90"
-                                            />
-                                            <!-- Bingkai sudut optik -->
-                                            <div class="absolute inset-2.5 pointer-events-none">
-                                                <div class="absolute top-0 left-0 w-4 h-4 border-t-2 border-l-2 border-blue-400 rounded-tl-sm"></div>
-                                                <div class="absolute top-0 right-0 w-4 h-4 border-t-2 border-r-2 border-blue-400 rounded-tr-sm"></div>
-                                                <div class="absolute bottom-0 left-0 w-4 h-4 border-b-2 border-l-2 border-blue-400 rounded-bl-sm"></div>
-                                                <div class="absolute bottom-0 right-0 w-4 h-4 border-b-2 border-r-2 border-blue-400 rounded-br-sm"></div>
-                                            </div>
-                                            <!-- Sinar sapuan optik horizontal -->
-                                            <div class="ocr-scan-beam" aria-hidden="true"></div>
-                                            <!-- Label tahap pemindaian -->
-                                            <div class="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between gap-2">
-                                                <span class="px-2 py-0.5 rounded bg-slate-950/85 text-[11px] font-semibold text-white truncate">
-                                                    {{ ocrStatusText || 'Memindai kotak digit odometer...' }}
-                                                </span>
-                                                <span class="px-2 py-0.5 rounded bg-blue-700 text-[11px] font-bold text-white tabular-nums shrink-0">
-                                                    {{ ocrProgress }}%
-                                                </span>
-                                            </div>
-                                        </div>
-
-                                        <!-- Roda Odometer 3D berputar seperti meteran air mekanik asli -->
-                                        <div class="px-3 py-2.5 bg-slate-900 border-t border-slate-800 flex items-center justify-between gap-3">
-                                            <span class="text-[11px] font-semibold text-slate-300 tracking-wide">
-                                                ODOMETER OCR
-                                            </span>
-                                            <div class="flex items-center gap-1" aria-hidden="true">
-                                                <div
-                                                    v-for="(wheel, idx) in odometerWheels"
-                                                    :key="idx"
-                                                    class="ocr-drum-window"
-                                                    :class="wheel.isRed ? 'ocr-drum-red' : 'ocr-drum-black'"
-                                                >
-                                                    <div
-                                                        class="ocr-drum-strip"
-                                                        :style="{
-                                                            animationDuration: wheel.duration,
-                                                            animationDelay: wheel.delay,
-                                                        }"
-                                                    >
-                                                        <span v-for="d in 10" :key="d" class="ocr-drum-digit">{{ d - 1 }}</span>
-                                                        <span class="ocr-drum-digit">0</span>
-                                                    </div>
-                                                </div>
-                                                <span class="text-[11px] font-semibold text-slate-300 ml-1">m³</span>
-                                            </div>
-                                        </div>
-                                    </div>
+                            <!-- Mode Scanning: Minimalis & tenang (tanpa efek berlebihan) -->
+                            <div v-if="isScanningOCR" aria-live="polite" class="bg-white border border-slate-200 rounded-lg overflow-hidden">
+                                <div class="relative aspect-[16/6] w-full bg-slate-100 overflow-hidden">
+                                    <img
+                                        :src="fotoMeteranPreview"
+                                        alt="Memindai angka meteran air"
+                                        width="640"
+                                        height="240"
+                                        class="w-full h-full object-cover"
+                                    />
+                                    <!-- Kilau halus ala Live Text saat menganalisis foto -->
+                                    <div class="ocr-sheen" aria-hidden="true"></div>
                                 </div>
 
-                                <!-- Bar progres halus -->
-                                <div class="w-full bg-slate-200 rounded-full h-1.5 overflow-hidden">
-                                    <div class="bg-blue-700 h-1.5 rounded-full transition-all duration-300" :style="{ width: ocrProgress + '%' }"></div>
+                                <div class="p-3 sm:p-3.5 space-y-2.5">
+                                    <div class="flex items-center justify-between gap-3">
+                                        <div class="flex items-center gap-2 min-w-0">
+                                            <svg class="w-4 h-4 text-blue-700 animate-spin shrink-0" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                                                <circle class="opacity-20" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" />
+                                                <path class="opacity-90" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                                            </svg>
+                                            <span class="text-xs sm:text-sm font-medium text-slate-800 truncate">
+                                                {{ ocrStatusText || 'Membaca angka meteran...' }}
+                                            </span>
+                                        </div>
+                                        <span class="text-xs font-semibold text-slate-600 tabular-nums shrink-0">
+                                            {{ ocrProgress }}%
+                                        </span>
+                                    </div>
+
+                                    <!-- Progress line tipis & presisi -->
+                                    <div class="w-full bg-slate-100 rounded-full h-1 overflow-hidden">
+                                        <div
+                                            class="bg-blue-700 h-1 rounded-full transition-all duration-300 ease-out"
+                                            :style="{ width: ocrProgress + '%' }"
+                                        ></div>
+                                    </div>
                                 </div>
                             </div>
 
@@ -727,31 +700,21 @@ const ocrStatusText = ref('');
 const ocrError = ref('');
 let ocrProgressTimer = null;
 
-// Konfigurasi 5 roda odometer mekanik (3 hitam + 2 merah) untuk animasi loading presisi
-const odometerWheels = [
-    { isRed: false, duration: '1.15s', delay: '0s' },
-    { isRed: false, duration: '0.95s', delay: '-0.25s' },
-    { isRed: false, duration: '0.82s', delay: '-0.5s' },
-    { isRed: true, duration: '0.70s', delay: '-0.15s' },
-    { isRed: true, duration: '0.60s', delay: '-0.4s' },
-];
-
 function startOcrProgressTicker() {
     stopOcrProgressTicker();
     const started = Date.now();
     ocrProgressTimer = setInterval(() => {
         const elapsed = Date.now() - started;
-        // Naik halus 18% -> 89% agar loading terasa hidup & responsif
         if (ocrProgress.value < 89) {
             const step = ocrProgress.value < 55 ? 5 : (ocrProgress.value < 78 ? 3 : 1);
             ocrProgress.value = Math.min(89, ocrProgress.value + step);
         }
         if (elapsed < 450) {
-            ocrStatusText.value = 'Menyesuaikan ketajaman & kontras foto...';
+            ocrStatusText.value = 'Menyiapkan foto meteran...';
         } else if (elapsed < 1500) {
-            ocrStatusText.value = 'Memindai kotak digit odometer...';
+            ocrStatusText.value = 'Membaca angka meteran...';
         } else {
-            ocrStatusText.value = 'Memverifikasi akurasi angka...';
+            ocrStatusText.value = 'Memverifikasi hasil bacaan...';
         }
     }, 180);
 }
@@ -1902,108 +1865,33 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.ocr-stage-perspective {
-    perspective: 760px;
-}
-
-.ocr-stage-card {
-    transform-style: preserve-3d;
-    animation: ocrStageTilt 3.2s ease-in-out infinite;
-    will-change: transform;
-}
-
-.ocr-scan-beam {
+.ocr-sheen {
     position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    width: 34%;
+    inset: 0;
     background: linear-gradient(
-        90deg,
-        rgba(37, 99, 235, 0) 0%,
-        rgba(59, 130, 246, 0.24) 72%,
-        rgba(147, 197, 253, 0.85) 97%,
-        rgba(255, 255, 255, 0.95) 100%
+        105deg,
+        rgba(255, 255, 255, 0) 30%,
+        rgba(255, 255, 255, 0.32) 50%,
+        rgba(255, 255, 255, 0) 70%
     );
-    animation: ocrBeamSweep 1.35s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+    transform: translateX(-100%);
+    animation: ocrSheenSweep 1.5s ease-in-out infinite;
     will-change: transform;
 }
 
-.ocr-drum-window {
-    width: 1.45rem;
-    height: 1.85rem;
-    border-radius: 0.3rem;
-    overflow: hidden;
-    position: relative;
-    box-shadow:
-        inset 0 5px 6px rgba(0, 0, 0, 0.55),
-        inset 0 -5px 6px rgba(0, 0, 0, 0.55);
-}
-
-.ocr-drum-black {
-    background-color: #0f172a;
-    border: 1px solid #475569;
-    color: #f8fafc;
-}
-
-.ocr-drum-red {
-    background-color: #7f1d1d;
-    border: 1px solid #dc2626;
-    color: #fef2f2;
-}
-
-.ocr-drum-strip {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    animation-name: ocrDrumRoll;
-    animation-timing-function: linear;
-    animation-iteration-count: infinite;
-    will-change: transform;
-}
-
-.ocr-drum-digit {
-    height: 1.85rem;
-    line-height: 1.85rem;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    font-size: 0.95rem;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-}
-
-@keyframes ocrStageTilt {
-    0%, 100% {
-        transform: rotateX(4deg) rotateY(-3deg);
-    }
-    50% {
-        transform: rotateX(1.5deg) rotateY(3deg);
-    }
-}
-
-@keyframes ocrBeamSweep {
+@keyframes ocrSheenSweep {
     0% {
-        transform: translateX(-110%);
+        transform: translateX(-100%);
     }
     100% {
-        transform: translateX(310%);
-    }
-}
-
-@keyframes ocrDrumRoll {
-    0% {
-        transform: translateY(0);
-    }
-    100% {
-        transform: translateY(calc(-1.85rem * 10));
+        transform: translateX(100%);
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .ocr-stage-card,
-    .ocr-scan-beam,
-    .ocr-drum-strip {
+    .ocr-sheen {
         animation: none !important;
-        transform: none !important;
+        display: none;
     }
 }
 </style>
