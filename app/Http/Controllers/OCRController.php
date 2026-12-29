@@ -51,7 +51,7 @@ class OCRController extends Controller
 
         // Cek cache berdasarkan hash gambar + mode digit merah (hemat token saat klik scan ulang)
         $includeRed = (bool) config('services.ocr.include_red_digits', true);
-        $cacheKey = 'ocr_meter_v3:' . ($includeRed ? 'all:' : 'blk:') . hash('sha256', $imageData);
+        $cacheKey = 'ocr_meter_v4:' . ($includeRed ? 'all:' : 'blk:') . hash('sha256', $imageData);
         $cacheTtl = max(60, (int) config('services.ocr.cache_ttl_seconds', 3600));
         if (!$request->boolean('force_refresh')) {
             $cached = $this->cacheGet($cacheKey);
@@ -60,6 +60,9 @@ class OCRController extends Controller
                 return response()->json($cached);
             }
         }
+
+        // Jika foto terlalu gelap atau berkabut/kontras sangat sempit, perbaiki kontras otomatis (~5ms)
+        [$imageData, $mimeType] = $this->enhanceDarkOrFoggyImageIfNeeded($imageData, $mimeType);
 
         $geminiKeys = $this->parseApiKeys((string) config('services.ocr.gemini_api_key', ''));
         $geminiModels = array_values(array_unique(array_filter(config('services.ocr.gemini_models', [
@@ -77,15 +80,15 @@ class OCRController extends Controller
         $startedAt = microtime(true);
         $primaryProvider = strtolower(trim((string) config('services.ocr.primary_provider', 'groq')));
 
-        // Prompt sadar 7 kondisi fisik meteran (jarak jauh, buram, silau, miring/terbalik,
-        // digit setengah berputar, pemisahan digit hitam/merah, dan pengecoh no seri/m3).
-        $prompt = 'Baca tiap kotak digit di dalam jendela counter odometer meter air dari kiri ke kanan (pertahankan 0 di depan). '
-            . 'Jika foto miring/terbalik, ikuti arah tegak label m3 di atas jendela angka. '
-            . 'Pisahkan digit hitam (black) dan digit merah (red), lalu gabungkan di digits. '
-            . 'Jika ada digit setengah berputar (transisi antar dua angka), baca angka yang sedang masuk dan set "half_rolled":true. '
+        // Prompt berbasis array per-kotak fisik ("boxes": ["0b","0b","2b","2r","0r"])
+        // agar setiap roda digit hanya dicatat SEKALI (mencegah duplikasi digit batas hitam-merah seperti 00220 -> 002220).
+        $prompt = 'Hitung dan baca setiap kotak jendela digit odometer meter air SATU PER SATU dari kiri ke kanan (jika gambar miring/terbalik, ikuti arah tegak label m3 di atas kotak). '
+            . 'Setiap kotak fisik ditulis sekali sebagai "<angka><warna>" di array boxes (b=hitam/putih, r=merah). '
+            . 'JANGAN menggandakan digit di perbatasan hitam dan merah. '
             . 'Abaikan m3, m2, nomor seri, merek, dan jarum bulat. '
-            . 'PENTING: Jika angka terlalu jauh/kecil, buram, tertutup silau/embun, atau tidak terbaca yakin, WAJIB balas {"clear":false,"digits":null} dan JANGAN menebak. '
-            . 'Balas HANYA JSON: {"clear":true,"half_rolled":false,"black":"0014","red":"7","digits":"00147"} atau {"clear":false,"digits":null}.';
+            . 'Jika ada digit setengah berputar (transisi), isi angka yang masuk dan set "half_rolled":true. '
+            . 'PENTING: Jika ada satu saja kotak angka yang tertutup penuh lumpur/tanah/silau, atau terlalu buram/jauh sehingga tidak terbaca yakin, WAJIB balas {"clear":false,"boxes":[]} dan JANGAN menebak. '
+            . 'Balas HANYA JSON: {"clear":true,"half_rolled":false,"boxes":["0b","0b","1b","4b","7r"]} atau {"clear":false,"boxes":[]}.';
 
         $errors = [];
         $unreadableCount = 0;
@@ -211,7 +214,19 @@ class OCRController extends Controller
         }
 
         if ($suspectCandidate !== null) {
-            $suspectCandidate['confidence'] = 65;
+            // Jika hanya half_rolled (angka masih wajar), tampilkan dengan tanda perlu cek.
+            // Namun jika angka mencurigakan (< meteran_sebelum atau lonjakan > 1000 m³) tanpa konfirmasi model kedua,
+            // tolak bersih daripada mengisi angka ngaco ke form.
+            if ($this->isSuspiciousReading($suspectCandidate['value'], $meteranSebelum)) {
+                return response()->json([
+                    'success' => false,
+                    'reason' => 'unreadable',
+                    'message' => 'Hasil pembacaan tidak wajar terhadap meteran bulan lalu dan tidak dapat diverifikasi. Lap kaca/dekatkan kamera lalu foto ulang.',
+                    'details' => $errors,
+                ], 422);
+            }
+
+            $suspectCandidate['confidence'] = 75;
             $suspectCandidate['needs_review'] = true;
             $suspectCandidate['elapsed_ms'] = (int) round((microtime(true) - $startedAt) * 1000);
             return response()->json($suspectCandidate);
@@ -418,7 +433,11 @@ class OCRController extends Controller
             } else {
                 $status = $resp->status();
                 if ($status === 429) {
-                    $this->cachePut($cooldownKey, true, 120);
+                    $cooldown = 30;
+                    if (preg_match('/try again in\s+([0-9.]+)s/i', $resp->body(), $m)) {
+                        $cooldown = max(12, min(90, (int) ceil((float) $m[1]) + 2));
+                    }
+                    $this->cachePut($cooldownKey, true, $cooldown);
                 }
                 Log::warning("Groq Vision ({$groqModel}) HTTP error: {$status} - " . $resp->body());
                 $errors[] = "{$groqModel}: HTTP {$status}";
@@ -510,11 +529,68 @@ class OCRController extends Controller
                 return ['unreadable' => true];
             }
 
-            if (array_key_exists('digits', $json) && $json['digits'] === null && empty($json['black']) && empty($json['red'])) {
+            $halfRolled = !empty($json['half_rolled']);
+
+            // Format utama v4: array kotak fisik ["0b","0b","2b","2r","0r"] -> anti duplikasi digit batas
+            if (isset($json['boxes']) && is_array($json['boxes'])) {
+                if (empty($json['boxes'])) {
+                    return ['unreadable' => true];
+                }
+
+                $black = '';
+                $red = '';
+                $all = '';
+
+                foreach ($json['boxes'] as $entry) {
+                    $digit = null;
+                    $color = 'b';
+                    if (is_string($entry) || is_numeric($entry)) {
+                        $s = strtolower(trim((string) $entry));
+                        if (preg_match('/^(\d)\s*([br])?/', $s, $m)) {
+                            $digit = $m[1];
+                            $color = $m[2] ?? 'b';
+                        }
+                    } elseif (is_array($entry)) {
+                        $dRaw = (string) ($entry['d'] ?? $entry['digit'] ?? '');
+                        $cRaw = strtolower((string) ($entry['c'] ?? $entry['color'] ?? 'b'));
+                        if (preg_match('/^\d$/', trim($dRaw))) {
+                            $digit = trim($dRaw);
+                            $color = str_starts_with($cRaw, 'r') ? 'r' : 'b';
+                        }
+                    }
+
+                    if ($digit !== null) {
+                        $all .= $digit;
+                        if ($color === 'r') {
+                            $red .= $digit;
+                        } else {
+                            $black .= $digit;
+                        }
+                    }
+                }
+
+                if ($all === '' || strlen($all) > 7) {
+                    return ['unreadable' => true];
+                }
+
+                $selected = $includeRed ? $all : ($black !== '' ? $black : $all);
+                $val = (int) $selected;
+                if ($val >= 0 && $val <= 999999) {
+                    return [
+                        'value' => $val,
+                        'digits' => $all,
+                        'black' => $black,
+                        'red' => $red,
+                        'half_rolled' => $halfRolled,
+                    ];
+                }
+
                 return ['unreadable' => true];
             }
 
-            $halfRolled = !empty($json['half_rolled']);
+            if (array_key_exists('digits', $json) && $json['digits'] === null && empty($json['black']) && empty($json['red'])) {
+                return ['unreadable' => true];
+            }
 
             $black = isset($json['black']) && $json['black'] !== null
                 ? preg_replace('/[^\d]/', '', (string) $json['black'])
@@ -605,6 +681,124 @@ class OCRController extends Controller
         }
 
         return false;
+    }
+
+    /**
+     * Perbaiki kontras & kecerahan otomatis lewat PHP GD hanya bila gambar terlalu gelap
+     * atau berkabut/embun (kontras sempit), agar foto gelap/embun tetap tajam terbaca Vision AI.
+     *
+     * @return array{0: string, 1: string} [base64ImageData, mimeType]
+     */
+    private function enhanceDarkOrFoggyImageIfNeeded(string $imageData, string $mimeType): array
+    {
+        if (!function_exists('imagecreatefromstring')) {
+            return [$imageData, $mimeType];
+        }
+
+        try {
+            $binary = base64_decode($imageData, true);
+            if ($binary === false || strlen($binary) < 200) {
+                return [$imageData, $mimeType];
+            }
+
+            $im = @imagecreatefromstring($binary);
+            if ($im === false) {
+                return [$imageData, $mimeType];
+            }
+
+            $w = imagesx($im);
+            $h = imagesy($im);
+            if ($w < 20 || $h < 20) {
+                imagedestroy($im);
+                return [$imageData, $mimeType];
+            }
+
+            // Sampling cepat (maks ~2500 titik) untuk cek mean brightness & percentile contrast span
+            $stepX = max(1, (int) floor($w / 50));
+            $stepY = max(1, (int) floor($h / 50));
+            $hist = array_fill(0, 256, 0);
+            $total = 0;
+            $sum = 0;
+
+            for ($y = 0; $y < $h; $y += $stepY) {
+                for ($x = 0; $x < $w; $x += $stepX) {
+                    $rgb = imagecolorat($im, $x, $y);
+                    $r = ($rgb >> 16) & 0xFF;
+                    $g = ($rgb >> 8) & 0xFF;
+                    $b = $rgb & 0xFF;
+                    $luma = (int) round(0.299 * $r + 0.587 * $g + 0.114 * $b);
+                    $hist[$luma]++;
+                    $sum += $luma;
+                    $total++;
+                }
+            }
+
+            if ($total === 0) {
+                imagedestroy($im);
+                return [$imageData, $mimeType];
+            }
+
+            $mean = $sum / $total;
+            $acc = 0;
+            $pLow = 0;
+            $pHigh = 255;
+            $lowCut = $total * 0.02;
+            $highCut = $total * 0.98;
+            for ($v = 0; $v < 256; $v++) {
+                $acc += $hist[$v];
+                if ($acc <= $lowCut) {
+                    $pLow = $v;
+                }
+                if ($acc <= $highCut) {
+                    $pHigh = $v;
+                }
+            }
+
+            $span = $pHigh - $pLow;
+
+            // Foto normal (terang & kontras lebar) tidak disentuh sama sekali -> 0ms overhead
+            if (($mean >= 85 && $span >= 140) || $span < 12) {
+                imagedestroy($im);
+                return [$imageData, $mimeType];
+            }
+
+            // Linear percentile stretch + gamma adaptif (terangkan foto gelap, tegaskan tinta foto berembun)
+            $lut = [];
+            $gamma = 1.0;
+            if ($mean < 75) {
+                $gamma = 0.78;
+            } elseif ($mean > 180) {
+                $gamma = 1.35;
+            }
+            for ($v = 0; $v < 256; $v++) {
+                $norm = max(0.0, min(1.0, ($v - $pLow) / $span));
+                $mapped = pow($norm, $gamma) * 245.0 + 5.0;
+                $lut[$v] = max(0, min(255, (int) round($mapped)));
+            }
+
+            for ($y = 0; $y < $h; $y++) {
+                for ($x = 0; $x < $w; $x++) {
+                    $rgb = imagecolorat($im, $x, $y);
+                    $r = $lut[($rgb >> 16) & 0xFF];
+                    $g = $lut[($rgb >> 8) & 0xFF];
+                    $b = $lut[$rgb & 0xFF];
+                    imagesetpixel($im, $x, $y, ($r << 16) | ($g << 8) | $b);
+                }
+            }
+
+            ob_start();
+            imagejpeg($im, null, 85);
+            $enhanced = ob_get_clean();
+            imagedestroy($im);
+
+            if ($enhanced !== false && strlen($enhanced) > 200) {
+                return [base64_encode($enhanced), 'image/jpeg'];
+            }
+        } catch (\Throwable $e) {
+            Log::debug('[OCR] Auto contrast enhancement skipped: ' . $e->getMessage());
+        }
+
+        return [$imageData, $mimeType];
     }
 
     /**
