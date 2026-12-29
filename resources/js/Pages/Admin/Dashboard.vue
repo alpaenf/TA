@@ -1120,7 +1120,7 @@ const deleteTestimoni = async (id) => {
   }
 };
 
-// ===== FAQ =====
+// Manajemen FAQ
 const faqs = ref([]);
 const showFaqModal = ref(false);
 const editingFaq = ref(null);
@@ -1161,7 +1161,7 @@ const deleteFaq = async (faq) => {
   }
 };
 
-// ===== INFORMASI TARIF =====
+// Manajemen informasi tarif
 const tarifs = ref([]);
 const showTarifModal = ref(false);
 const editingTarif = ref(null);

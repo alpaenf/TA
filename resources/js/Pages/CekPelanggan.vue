@@ -1638,7 +1638,6 @@ const filteredPembayaranList = computed(() => {
     return result;
 });
 
-// Helper function untuk format tanggal pembayaran
 const formatTanggalPembayaran = (tanggal) => {
     const date = new Date(tanggal);
     return date.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -1684,9 +1683,7 @@ const showPembayaranModal = async (pelanggan) => {
             legacy_reason: ''
         };
         
-        // PENTING: Ambil data meteran setelah history pembayaran dimuat
-        // Ini memastikan fitur "auto-fill meteran dari bulan lalu" bekerja dengan benar
-        // karena fetchMeteranData perlu mengakses pembayaranList.value
+        // Ambil meteran setelah riwayat dimuat karena fetchMeteranData membaca pembayaranList
         await fetchMeteranData(bulanTujuan);
         
         // Load tunggakan yang belum lunas dari bulan sebelumnya
@@ -2368,9 +2365,7 @@ const openPrintInTab = () => {
     window.open(url, '_blank');
 };
 
-// ============================================================
-// BLUETOOTH ESC/POS — langsung dari popup, tanpa buka tab baru
-// ============================================================
+// Cetak struk thermal langsung via Web Bluetooth ESC/POS tanpa membuka tab baru
 const BT_SERVICE_UUIDS = [
     '000018f0-0000-1000-8000-00805f9b34fb',
     'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
@@ -2505,7 +2500,7 @@ const confirmPrintBluetooth = async () => {
     btStatusText.value = 'Pilih printer di dialog browser...';
     btStatusType.value = 'info';
 
-    // requestDevice() HARUS dipanggil di sini — masih di dalam user gesture click
+    // requestDevice() harus dipanggil langsung di dalam user gesture click
     let device;
     try {
         device = await navigator.bluetooth.requestDevice({
@@ -2571,23 +2566,17 @@ const confirmPrintBluetooth = async () => {
 };
 
 const showFotoModal = (pelanggan) => {
-    console.log('Opening modal for:', pelanggan?.nama_pelanggan);
-    console.log('Foto URL:', pelanggan?.foto_rumah_url);
-    
     selectedPhoto.value = pelanggan;
     photoError.value = false;
     photoErrorMessage.value = '';
     showPhotoModal.value = true;
     
-    // Set loading dan timeout fallback
     if (pelanggan?.foto_rumah_url) {
         photoLoading.value = true;
-        console.log('Photo loading set to true');
         
-        // Fallback: auto-hide loading after 3 seconds
+        // Fallback timeout bila event load gambar tidak terpanggil
         setTimeout(() => {
             if (photoLoading.value) {
-                console.log('Timeout: forcing loading to false');
                 photoLoading.value = false;
             }
         }, 3000);
@@ -2597,7 +2586,6 @@ const showFotoModal = (pelanggan) => {
 };
 
 const onPhotoLoad = () => {
-    console.log('Photo loaded successfully!');
     photoLoading.value = false;
 };
 

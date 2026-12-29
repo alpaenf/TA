@@ -174,7 +174,7 @@ class OCRController extends Controller
             return null;
         };
 
-        // ── STRATEGI 1 & 2: Groq (~1,1 dtk) <-> Gemini Flash-Lite (eskalasi otomatis jika foto jauh/buram/mencurigakan) ──
+        // Strategi 1 & 2: jalankan provider utama, lalu eskalasi jika foto buram atau mencurigakan.
         if ($primaryProvider === 'gemini') {
             if ($resp = $runGeminiPrimary()) {
                 return $resp;
@@ -191,7 +191,7 @@ class OCRController extends Controller
             }
         }
 
-        // ── STRATEGI 3: Gemini fallback lebih kuat (gemini-3.8-flash) hanya jika belum 2 model sepakat buram ──
+        // Strategi 3: eskalasi ke model Gemini yang lebih kuat kecuali 2 model sudah sepakat buram.
         if ($unreadableCount < 2 && !empty($geminiKeys) && !empty($geminiSlowFallbacks)) {
             foreach ($geminiSlowFallbacks as $fallbackModel) {
                 foreach ($geminiKeys as $idx => $geminiKey) {
@@ -232,7 +232,7 @@ class OCRController extends Controller
             return response()->json($suspectCandidate);
         }
 
-        // ── STRATEGI 4: Python AI Engine (hanya jika AI_ENGINE_URL diisi) ────
+        // Strategi 4: Python AI Engine opsional jika AI_ENGINE_URL dikonfigurasi.
         $aiEngineUrl = rtrim(trim((string) config('services.ocr.ai_engine_url', '')), '/');
         if ($aiEngineUrl !== '') {
             try {

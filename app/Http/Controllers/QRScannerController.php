@@ -82,19 +82,7 @@ class QRScannerController extends Controller
         $user = auth()->user();
         if ($user && $user->isPenarik() && $user->hasWilayah()) {
             // DEBUG: Log detail perbandingan wilayah
-            \Log::debug('QR Scan - Wilayah Comparison Debug', [
-                'user_id' => $user->id,
-                'user_wilayah_raw' => $user->wilayah,
-                'user_wilayah_method' => $user->getWilayah(),
-                'user_wilayah_normalized' => WilayahHelper::normalize($user->getWilayah()),
-                'pelanggan_id' => $pelanggan->id_pelanggan,
-                'pelanggan_wilayah_raw' => $pelanggan->wilayah,
-                'pelanggan_wilayah_normalized' => WilayahHelper::normalize($pelanggan->wilayah),
-                'comparison_result' => (WilayahHelper::normalize($pelanggan->wilayah) === WilayahHelper::normalize($user->getWilayah())),
-            ]);
-            
-            // Penarik hanya bisa scan pelanggan di wilayahnya
-            // FIX: Gunakan WilayahHelper untuk normalisasi (handle underscore, multiple spaces, case-insensitive)
+            // Penarik hanya bisa memindai pelanggan di wilayah tugasnya
             $userWilayah = WilayahHelper::normalize($user->getWilayah());
             $pelangganWilayah = WilayahHelper::normalize($pelanggan->wilayah);
             
@@ -174,10 +162,9 @@ class QRScannerController extends Controller
     {
         $pelanggan = Pelanggan::findOrFail($id);
         
-        // VALIDASI WILAYAH untuk Penarik
+        // Validasi wilayah tugas untuk penarik
         $user = auth()->user();
         if ($user && $user->isPenarik() && $user->hasWilayah()) {
-            // FIX: Gunakan WilayahHelper untuk normalisasi (handle underscore, multiple spaces, case-insensitive)
             $userWilayah = WilayahHelper::normalize($user->getWilayah());
             $pelangganWilayah = WilayahHelper::normalize($pelanggan->wilayah);
             
@@ -446,7 +433,6 @@ class QRScannerController extends Controller
         // Validasi akses wilayah untuk penarik
         $user = auth()->user();
         if ($user && $user->isPenarik() && $user->hasWilayah()) {
-            // FIX: Gunakan WilayahHelper untuk normalisasi (handle underscore, multiple spaces, case-insensitive)
             $userWilayah = WilayahHelper::normalize($user->getWilayah());
             $pelangganWilayah = WilayahHelper::normalize($pelanggan->wilayah);
             
@@ -493,7 +479,6 @@ class QRScannerController extends Controller
         // Validasi akses wilayah untuk penarik
         $user = auth()->user();
         if ($user && $user->isPenarik() && $user->hasWilayah()) {
-            // FIX: Gunakan WilayahHelper untuk normalisasi (handle underscore, multiple spaces, case-insensitive)
             $userWilayah = WilayahHelper::normalize($user->getWilayah());
             $pelangganWilayah = WilayahHelper::normalize($pelanggan->wilayah);
             
@@ -528,10 +513,9 @@ class QRScannerController extends Controller
     {
         $pelanggan = Pelanggan::findOrFail($pelangganId);
         
-        // VALIDASI WILAYAH untuk Penarik
+        // Validasi wilayah tugas untuk penarik
         $user = auth()->user();
         if ($user && $user->isPenarik() && $user->hasWilayah()) {
-            // FIX: Gunakan WilayahHelper untuk normalisasi (handle underscore, multiple spaces, case-insensitive)
             $userWilayah = WilayahHelper::normalize($user->getWilayah());
             $pelangganWilayah = WilayahHelper::normalize($pelanggan->wilayah);
             

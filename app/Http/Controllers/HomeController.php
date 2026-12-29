@@ -610,11 +610,9 @@ class HomeController extends Controller
         
         $belumBayarCount = $pelangganAktifIds->count() - $sudahBayarCount;
         
-        // === LAPORAN KEUANGAN BULANAN ===
-        // Filter by wilayah if specified
+        // Laporan keuangan bulanan (penarik dibatasi ke wilayah tugasnya)
         $laporanQuery = ['bulan' => $bulanIni];
         
-        // FIX: Penarik harus gunakan wilayah mereka sendiri
         if (auth()->user()->isPenarik() && auth()->user()->hasWilayah()) {
             $laporanQuery['wilayah'] = auth()->user()->getWilayah();
         } elseif ($wilayahFilter && auth()->user()->isAdmin()) {

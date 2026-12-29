@@ -63,13 +63,7 @@ class User extends Authenticatable
     
     public function isPengelola(): bool
     {
-        // Untuk backward compatibility
         return $this->role === 'pengelola' || $this->role === 'admin';
-    }
-    
-    public function canAccessFilament(): bool
-    {
-        return $this->role === 'admin';
     }
     
     public function hasWilayah(): bool

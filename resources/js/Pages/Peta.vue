@@ -564,10 +564,8 @@ const initMap = () => {
     L.control.layers(baseMaps, null, { position: 'topleft' }).addTo(map);
     L.control.zoom({ position: 'bottomright' }).addTo(map);
 
-    // Force invalidate size after a moment
     setTimeout(() => {
         map.invalidateSize();
-        console.log('Map size invalidated');
     }, 200);
 
     // Custom icon for Kantor
@@ -724,9 +722,7 @@ const filteredPelanggan = computed(() => {
 
 const renderPelangganMarkers = () => {
     pelangganLayer.clearLayers();
-    console.log('Rendering markers for:', filteredPelanggan.value.length, 'pelanggan');
     filteredPelanggan.value.forEach(pelanggan => {
-        console.log('Adding marker:', pelanggan.id_pelanggan, 'at', pelanggan.latitude, pelanggan.longitude);
         const isHighlighted = props.highlightPelanggan && pelanggan.id_pelanggan === props.highlightPelanggan;
         const bgColor = isHighlighted ? '#f97316' : (pelanggan.status_aktif ? '#16a34a' : '#dc2626');
         const pelangganIcon = L.divIcon({

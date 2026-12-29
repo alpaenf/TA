@@ -841,7 +841,7 @@ async function cropMeterOdometer(imageSrc, skipCrop = false) {
                 const cropX = skipCrop ? 0 : Math.floor(img.width * 0.14);
                 const cropY = skipCrop ? 0 : Math.floor(img.height * 0.13);
 
-                // Step 2: Upscale ke 1800px lebar untuk resolusi tinggi
+                // Upscale ke 1800px agar tepi digit tetap tajam saat dibaca Tesseract
                 const TARGET_W = 1800;
                 const scale = TARGET_W / cropW;
                 const outW = Math.max(100, Math.round(cropW * scale));
@@ -854,7 +854,6 @@ async function cropMeterOdometer(imageSrc, skipCrop = false) {
                 ctx.imageSmoothingEnabled = false; // Nearest-neighbor untuk digit
                 ctx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, outW, outH);
 
-                // Step 3: Ambil pixel dan konversi ke grayscale
                 const imageData = ctx.getImageData(0, 0, outW, outH);
                 const data = imageData.data;
                 const grayArr = new Uint8Array(outW * outH);
@@ -866,7 +865,7 @@ async function cropMeterOdometer(imageSrc, skipCrop = false) {
                     grayArr[i] = Math.round(r * 0.299 + g * 0.587 + b * 0.114);
                 }
 
-                // Step 4: Hitung threshold Otsu
+                // Threshold Otsu untuk memisahkan digit dari latar
                 const hist = new Array(256).fill(0);
                 for (let i = 0; i < grayArr.length; i++) hist[grayArr[i]]++;
                 const total = grayArr.length;
@@ -887,9 +886,7 @@ async function cropMeterOdometer(imageSrc, skipCrop = false) {
                     if (varBetween > maxVar) { maxVar = varBetween; threshold = t; }
                 }
 
-                // Step 5: Binarisasi (hitam-putih bersih): digit putih pada latar hitam
-                // Counter odometer umumnya: digit PUTIH/KREM pada latar HITAM
-                // Deteksi apakah latar lebih terang atau lebih gelap
+                // Invert otomatis jika latar gelap agar Tesseract selalu menerima digit hitam di latar putih
                 let brightCount = 0;
                 for (let i = 0; i < grayArr.length; i++) if (grayArr[i] > threshold) brightCount++;
                 const bgIsBright = (brightCount / total) > 0.5;
@@ -1142,8 +1139,7 @@ async function runOCRScan() {
             return;
         }
 
-        // PENTING: Jika Vision AI di server secara sadar menolak karena foto terlalu jauh/buram (HTTP 422),
-        // JANGAN jalankan fallback Tesseract.js karena hanya akan menghasilkan angka acak/ngaco.
+        // Jangan fallback ke Tesseract saat server menolak foto buram (422) agar tidak menghasilkan angka acak
         if (response.status === 422 || json?.reason === 'unreadable') {
             ocrTextExtracted.value = '';
             ocrConfidence.value = 0;
@@ -1269,7 +1265,7 @@ async function submitForm() {
                 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
                 'Accept': 'application/json',
             },
-            credentials: 'same-origin', // FIX: Include cookies untuk session/CSRF
+            credentials: 'same-origin',
             body: formData,
         });
         
@@ -1366,13 +1362,12 @@ async function compressImageIfNeeded(file) {
         let quality = 0.72;
         let blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
 
-        // Tahap 1: turunkan quality dulu
+        // Turunkan kualitas JPEG dulu sebelum memperkecil dimensi
         while (blob && blob.size > MAX_SAFE_UPLOAD_BYTES && quality > 0.25) {
             quality -= 0.1;
             blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
         }
 
-        // Tahap 2: jika masih besar, perkecil dimensi bertahap lalu encode ulang
         while (blob && blob.size > MAX_SAFE_UPLOAD_BYTES && Math.max(targetWidth, targetHeight) > MIN_DIMENSION) {
             targetWidth = Math.round(targetWidth * 0.85);
             targetHeight = Math.round(targetHeight * 0.85);

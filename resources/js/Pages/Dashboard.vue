@@ -845,8 +845,7 @@ const reloadDashboard = () => {
         preserveState: true,
         preserveScroll: true,
         onSuccess: () => {
-            // Update form wilayah after reload
-            // FIX: Untuk penarik, gunakan wilayah user, bukan filter
+            // Penarik selalu menggunakan wilayah tugasnya sendiri
             if (page.props.auth.user.role === 'penarik') {
                 formOperasional.value.wilayah = page.props.auth.user.wilayah || null;
             } else {
@@ -861,12 +860,9 @@ const reloadDashboard = () => {
 };
 
 const submitOperasional = () => {
-    console.log('Submitting operasional:', formOperasional.value);
     processing.value = true;
     router.post('/laporan/update-operasional', formOperasional.value, {
         onSuccess: () => {
-            console.log('Update berhasil, reloading...');
-            // Reload dashboard data setelah berhasil update (force refresh)
             const url = selectedWilayah.value 
                 ? `/dashboard?wilayah=${encodeURIComponent(selectedWilayah.value)}`
                 : '/dashboard';

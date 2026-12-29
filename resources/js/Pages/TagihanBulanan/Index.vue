@@ -1330,8 +1330,8 @@ const fetchMeteranDataForInput = async (pelanggan) => {
                 previousReading = prevTagihanRes.data.tagihan.meteran_sesudah;
                 foundPreviousReading = true;
             }
-        } catch (error) {
-            console.log('Tidak ada tagihan bulan sebelumnya');
+        } catch {
+            // Pelanggan baru belum memiliki tagihan bulan sebelumnya
         }
         
         if (foundPreviousReading) {
@@ -1408,8 +1408,8 @@ const fetchMeteranDataForPembayaran = async (pelanggan) => {
                 pembayaranForm.value.jumlah_kubik = 0;
                 return;
             }
-        } catch (error) {
-            console.log('Tidak ada tagihan bulan sebelumnya');
+        } catch {
+            // Pelanggan baru belum memiliki tagihan bulan sebelumnya
         }
     }
     
@@ -1449,7 +1449,7 @@ const openPembayaranModal = async (pelanggan) => {
             listTunggakan.value = [];
         }
     } catch (error) {
-        console.log('Error fetching tunggakan:', error);
+        console.error('Error fetching tunggakan:', error);
         listTunggakan.value = [];
     }
     
